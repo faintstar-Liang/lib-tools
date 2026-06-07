@@ -1,0 +1,14 @@
+@PACKAGE_INIT@
+
+if(@NETPROBE_ENABLE_OPENSSL@)
+    include(CMakeFindDependencyMacro)
+    find_dependency(OpenSSL)
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/libtoolsTargets.cmake")
+
+if(NOT TARGET libtools::tools AND TARGET libtools::shared)
+    add_library(libtools::tools INTERFACE IMPORTED)
+    set_target_properties(libtools::tools PROPERTIES
+        INTERFACE_LINK_LIBRARIES libtools::shared)
+endif()
