@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>netdashd</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f7f8;
+      --panel: #ffffff;
+      --panel-2: #eef3f5;
+      --ink: #172126;
+      --muted: #60717a;
+      --line: #d7e0e4;
+      --rx: #1f8a70;
+      --tx: #b85c38;
+      --warn: #b7791f;
+      --bad: #b83232;
+      --ok: #287a45;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, select {
+      font: inherit;
+      color: inherit;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 14px 20px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 760;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .status {
+      min-width: 96px;
+      text-align: center;
+      padding: 5px 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .status.ok { color: var(--ok); }
+    .status.bad { color: var(--bad); }
+    select, button {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      padding: 6px 9px;
+      min-height: 32px;
+    }
+    button { cursor: pointer; }
+    main {
+      width: min(1600px, 100%);
+      margin: 0 auto;
+      padding: 16px 20px 28px;
+      display: grid;
+      gap: 14px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(135px, 1fr));
+      gap: 10px;
+    }
+    .metric, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .metric {
+      padding: 12px;
+      min-height: 82px;
+    }
+    .label {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+    .value {
+      margin-top: 6px;
+      font-size: 21px;
+      font-weight: 760;
+      white-space: nowrap;
+    }
+    .delta {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr .75fr;
+      gap: 14px;
+    }
+    .panel {
+      min-width: 0;
+      overflow: hidden;
+    }
+    .panel h2 {
+      margin: 0;
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--line);
+      font-size: 14px;
+      font-weight: 740;
+    }
+    .panel-body {
+      padding: 12px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 260px;
+      background: #fbfcfc;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 9px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0;
+      background: #f8fafb;
+      position: sticky;
+      top: 0;
+    }
+    .scroll {
+      max-height: 430px;
+      overflow: auto;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+    }
+    .kv div {
+      min-width: 0;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--line);
+    }
+    .kv span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    .kv strong {
+      display: block;
+      margin-top: 3px;
+      overflow-wrap: anywhere;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .tag.ok { color: var(--ok); background: #e7f5ec; }
+    .tag.warn { color: var(--warn); background: #fff5db; }
+    .tag.bad { color: var(--bad); background: #ffe9e9; }
+    .alert {
+      padding: 8px 9px;
+      border: 1px solid #f0d6a6;
+      border-radius: 6px;
+      background: #fff9ea;
+      color: #6b4b12;
+      margin-bottom: 8px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    @media (max-width: 1120px) {
+      .metrics { grid-template-columns: repeat(3, minmax(135px, 1fr)); }
+      .grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 680px) {
+      header { align-items: flex-start; flex-direction: column; }
+      .toolbar { justify-content: flex-start; }
+      main { padding: 12px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .value { font-size: 17px; }
+      .kv { grid-template-columns: 1fr; }
+      th, td { padding: 7px 6px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>netdashd</h1>
+        <div class="sub">Linux network observability dashboard</div>
+      </div>
+      <div class="toolbar">
+        <select id="ifaceSelect" title="Interface"></select>
+        <button id="refreshBtn" title="Refresh now">Refresh</button>
+        <div id="wsStatus" class="status">connecting</div>
+      </div>
+    </header>
+    <main>
+      <section class="metrics">
+        <div class="metric"><div class="label">RX Rate</div><div id="rxRate" class="value">0 bit/s</div><div id="rxPps" class="delta">0 pps</div></div>
+        <div class="metric"><div class="label">TX Rate</div><div id="txRate" class="value">0 bit/s</div><div id="txPps" class="delta">0 pps</div></div>
+        <div class="metric"><div class="label">Interfaces</div><div id="ifaceCount" class="value">0</div><div id="ifaceHint" class="delta">filtered</div></div>
+        <div class="metric"><div class="label">TCP Retrans</div><div id="retrans" class="value">0/s</div><div id="tcpEstab" class="delta">0 established</div></div>
+        <div class="metric"><div class="label">Conntrack</div><div id="conntrackPct" class="value">n/a</div><div id="conntrackCount" class="delta">unavailable</div></div>
+        <div class="metric"><div class="label">Alerts</div><div id="alertCount" class="value">0</div><div id="sampleTime" class="delta">waiting</div></div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Throughput</h2>
+          <div class="panel-body"><canvas id="chart" width="1000" height="320"></canvas></div>
+        </div>
+        <div class="panel">
+          <h2>Selected Interface</h2>
+          <div id="ifaceDetail" class="panel-body kv"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Interfaces</h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Name</th><th>Link</th><th>RX</th><th>TX</th><th>Drops</th><th>Errors</th><th>Util</th><th>Address / Route</th></tr></thead>
+            <tbody id="ifaceRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Protocol Stack</h2>
+          <div id="protoGrid" class="panel-body kv"></div>
+        </div>
+        <div class="panel">
+          <h2>Socket Pressure</h2>
+          <div id="sockGrid" class="panel-body kv"></div>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Connections</h2>
+          <div id="connectionsGrid" class="panel-body kv"></div>
+        </div>
+        <div class="panel">
+          <h2>Top Processes By Sockets</h2>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>PID</th><th>Command</th><th>Sockets</th></tr></thead>
+              <tbody id="processRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Conntrack And Softnet</h2>
+          <div id="systemGrid" class="panel-body kv"></div>
+        </div>
+        <div class="panel">
+          <h2>Packet Header Sample</h2>
+          <div id="packetPanel" class="panel-body"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Alerts</h2>
+        <div id="alerts" class="panel-body"></div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const state = {
+      snapshot: null,
+      selectedIface: '',
+      ws: null,
+      retry: null
+    };
+
+    const el = id => document.getElementById(id);
+
+    function fmtRate(v) {
+      v = Number(v || 0);
+      const units = ['bit/s', 'Kbit/s', 'Mbit/s', 'Gbit/s', 'Tbit/s'];
+      let i = 0;
+      while (v >= 1000 && i < units.length - 1) { v /= 1000; i++; }
+      return `${v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)} ${units[i]}`;
+    }
+    function fmtNum(v) {
+      v = Number(v || 0);
+      return v.toLocaleString();
+    }
+    function fmtPct(v) {
+      if (!Number.isFinite(Number(v))) return 'n/a';
+      return `${Number(v).toFixed(1)}%`;
+    }
+    function clsForLink(iface) {
+      if (!iface) return 'tag';
+      if (iface.carrier === 1 || iface.operstate === 'up') return 'tag ok';
+      if (iface.operstate === 'down') return 'tag bad';
+      return 'tag warn';
+    }
+    function kv(container, items) {
+      container.innerHTML = items.map(([k, v]) => `<div><span>${k}</span><strong>${v == null || v === '' ? 'n/a' : v}</strong></div>`).join('');
+    }
+    function selectedIface() {
+      const list = state.snapshot?.interfaces || [];
+      if (!state.selectedIface && list.length) state.selectedIface = list[0].name;
+      return list.find(i => i.name === state.selectedIface) || list[0] || null;
+    }
+    function updateSelector() {
+      const select = el('ifaceSelect');
+      const list = state.snapshot?.interfaces || [];
+      const current = state.selectedIface || (list[0] && list[0].name) || '';
+      select.innerHTML = list.map(i => `<option value="${i.name}">${i.name}</option>`).join('');
+      if (current) select.value = current;
+    }
+    function drawChart() {
+      const canvas = el('chart');
+      const ctx = canvas.getContext('2d');
+      const iface = selectedIface();
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#fbfcfc';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#d7e0e4';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 4; i++) {
+        const y = 24 + i * ((h - 48) / 4);
+        ctx.beginPath();
+        ctx.moveTo(42, y);
+        ctx.lineTo(w - 16, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#60717a';
+      ctx.font = '12px system-ui';
+      if (!iface) {
+        ctx.fillText('No interface selected', 48, 48);
+        return;
+      }
+      fetch(`/api/history?iface=${encodeURIComponent(iface.name)}&metric=rx_bps&seconds=180`)
+        .then(r => r.json()).then(rx => {
+          fetch(`/api/history?iface=${encodeURIComponent(iface.name)}&metric=tx_bps&seconds=180`)
+            .then(r => r.json()).then(tx => plot(canvas, rx.points || [], tx.points || []));
+        }).catch(() => {});
+    }
+    function plot(canvas, rx, tx) {
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      const all = rx.concat(tx);
+      const max = Math.max(1, ...all.map(p => Number(p.v || 0)));
+      const minT = Math.min(...all.map(p => Number(p.t || 0)));
+      const maxT = Math.max(...all.map(p => Number(p.t || 0)));
+      function line(points, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        points.forEach((p, idx) => {
+          const x = maxT === minT ? 42 : 42 + ((Number(p.t) - minT) / (maxT - minT)) * (w - 58);
+          const y = h - 28 - (Number(p.v || 0) / max) * (h - 56);
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      line(rx, '#1f8a70');
+      line(tx, '#b85c38');
+      ctx.fillStyle = '#60717a';
+      ctx.fillText(`RX ${fmtRate(rx.at(-1)?.v || 0)}`, 48, 22);
+      ctx.fillText(`TX ${fmtRate(tx.at(-1)?.v || 0)}`, 170, 22);
+      ctx.fillText(`max ${fmtRate(max)}`, w - 140, 22);
+    }
+    function renderSnapshot(s) {
+      state.snapshot = s;
+      const list = s.interfaces || [];
+      const totalRx = list.reduce((n, i) => n + Number(i.rx_bps || 0), 0);
+      const totalTx = list.reduce((n, i) => n + Number(i.tx_bps || 0), 0);
+      const totalRxPps = list.reduce((n, i) => n + Number(i.rx_pps || 0), 0);
+      const totalTxPps = list.reduce((n, i) => n + Number(i.tx_pps || 0), 0);
+      const ct = s.conntrack || {};
+      const ctPct = ct.available && ct.max ? (Number(ct.count) * 100 / Number(ct.max)) : NaN;
+
+      el('rxRate').textContent = fmtRate(totalRx);
+      el('txRate').textContent = fmtRate(totalTx);
+      el('rxPps').textContent = `${fmtNum(totalRxPps.toFixed(0))} pps`;
+      el('txPps').textContent = `${fmtNum(totalTxPps.toFixed(0))} pps`;
+      el('ifaceCount').textContent = list.length;
+      el('ifaceHint').textContent = `${s.sample_ms || 0} ms sample`;
+      el('retrans').textContent = `${Number(s.proto?.tcp_retrans_rate || 0).toFixed(2)}/s`;
+      el('tcpEstab').textContent = `${fmtNum(s.proto?.tcp_curr_estab || 0)} established`;
+      el('conntrackPct').textContent = fmtPct(ctPct);
+      el('conntrackCount').textContent = ct.available ? `${fmtNum(ct.count)} / ${fmtNum(ct.max)}` : 'unavailable';
+      el('alertCount').textContent = (s.alerts || []).length;
+      el('sampleTime').textContent = s.time_ms ? new Date(Number(s.time_ms)).toLocaleTimeString() : 'waiting';
+      updateSelector();
+      renderInterfaces(list);
+      renderDetails(selectedIface());
+      renderProto(s.proto || {});
+      renderSock(s.sockstat || {});
+      renderConnections();
+      renderProcesses();
+      renderSystem(s);
+      renderPacket(s.packet_sample || {});
+      renderAlerts(s.alerts || []);
+      drawChart();
+    }
+    function renderInterfaces(list) {
+      el('ifaceRows').innerHTML = list.map(i => `
+        <tr>
+          <td class="mono">${i.name}</td>
+          <td><span class="${clsForLink(i)}">${i.operstate || 'unknown'}</span><br>${i.speed_mbps > 0 ? `${i.speed_mbps} Mb/s` : 'speed n/a'} ${i.duplex || ''}</td>
+          <td>${fmtRate(i.rx_bps)}<br><span class="mono">${fmtNum(i.rx_pps.toFixed(0))} pps</span></td>
+          <td>${fmtRate(i.tx_bps)}<br><span class="mono">${fmtNum(i.tx_pps.toFixed(0))} pps</span></td>
+          <td>${Number(i.rx_drop_rate + i.tx_drop_rate).toFixed(2)}/s</td>
+          <td>${Number(i.rx_error_rate + i.tx_error_rate).toFixed(2)}/s</td>
+          <td>${fmtPct(i.utilization_pct)}</td>
+          <td>${i.addresses || 'n/a'}<br><span class="mono">${i.default_route || ''}</span></td>
+        </tr>`).join('');
+    }
+    function renderDetails(i) {
+      const box = el('ifaceDetail');
+      if (!i) { box.textContent = 'No interface data'; return; }
+      kv(box, [
+        ['Name', i.name], ['MAC', i.mac], ['Type', i.type], ['Driver', i.driver],
+        ['MTU', i.mtu], ['Ifindex', i.ifindex], ['Carrier', i.carrier],
+        ['Addresses', i.addresses], ['Default Route', i.default_route], ['Neighbors', i.neighbors],
+        ['RX Bytes', fmtNum(i.stats?.rx_bytes)], ['TX Bytes', fmtNum(i.stats?.tx_bytes)],
+        ['RX Errors', fmtNum(i.stats?.rx_errors)], ['TX Errors', fmtNum(i.stats?.tx_errors)],
+        ['Deep Stats', 'rtnetlink/ethtool unavailable in this build']
+      ]);
+    }
+    function renderProto(p) {
+      kv(el('protoGrid'), [
+        ['TCP Active Opens', fmtNum(p.tcp_active_opens)], ['TCP Passive Opens', fmtNum(p.tcp_passive_opens)],
+        ['TCP Attempt Fails', fmtNum(p.tcp_attempt_fails)], ['TCP Resets', fmtNum(p.tcp_estab_resets)],
+        ['TCP In Segs', fmtNum(p.tcp_in_segs)], ['TCP Out Segs', fmtNum(p.tcp_out_segs)],
+        ['TCP Retrans Segs', fmtNum(p.tcp_retrans_segs)], ['TCP Retrans Rate', `${Number(p.tcp_retrans_rate || 0).toFixed(2)}/s`],
+        ['UDP In', fmtNum(p.udp_in_datagrams)], ['UDP Out', fmtNum(p.udp_out_datagrams)],
+        ['UDP No Ports', fmtNum(p.udp_no_ports)], ['UDP Errors', fmtNum(p.udp_in_errors)],
+        ['IP In', fmtNum(p.ip_in_receives)], ['IP Out', fmtNum(p.ip_out_requests)],
+        ['IP In Discards', fmtNum(p.ip_in_discards)], ['IP Out Discards', fmtNum(p.ip_out_discards)]
+      ]);
+    }
+    function renderSock(s) {
+      kv(el('sockGrid'), [
+        ['Sockets Used', fmtNum(s.sockets_used)], ['TCP Inuse', fmtNum(s.tcp_inuse)],
+        ['TCP Orphan', fmtNum(s.tcp_orphan)], ['TCP TIME_WAIT', fmtNum(s.tcp_tw)],
+        ['TCP Alloc', fmtNum(s.tcp_alloc)], ['UDP Inuse', fmtNum(s.udp_inuse)],
+        ['RAW Inuse', fmtNum(s.raw_inuse)], ['FRAG Inuse', fmtNum(s.frag_inuse)]
+      ]);
+    }
+    function renderConnections() {
+      fetch('/api/connections').then(r => r.json()).then(c => {
+        kv(el('connectionsGrid'), [
+          ['TCP Total', fmtNum(c.tcp_total)], ['Established', fmtNum(c.tcp_established)],
+          ['Listen', fmtNum(c.tcp_listen)], ['TIME_WAIT', fmtNum(c.tcp_time_wait)],
+          ['CLOSE_WAIT', fmtNum(c.tcp_close_wait)], ['UDP Total', fmtNum(c.udp_total)],
+          ['Unix Sockets', fmtNum(c.unix_total)]
+        ]);
+      }).catch(() => {});
+    }
+    function renderProcesses() {
+      fetch('/api/processes').then(r => r.json()).then(p => {
+        el('processRows').innerHTML = (p.processes || []).map(row =>
+          `<tr><td class="mono">${row.pid}</td><td>${row.comm || ''}</td><td>${fmtNum(row.sockets)}</td></tr>`).join('');
+      }).catch(() => {});
+    }
+    function renderSystem(s) {
+      const ct = s.conntrack || {};
+      const soft = s.softnet || {};
+      kv(el('systemGrid'), [
+        ['Conntrack Available', ct.available ? 'yes' : 'no'], ['Conntrack Count', ct.available ? fmtNum(ct.count) : 'n/a'],
+        ['Conntrack Max', ct.available ? fmtNum(ct.max) : 'n/a'], ['Conntrack TCP', fmtNum(ct.tcp)],
+        ['Conntrack UDP', fmtNum(ct.udp)], ['Conntrack ICMP', fmtNum(ct.icmp)],
+        ['Softnet Processed', fmtNum(soft.processed)], ['Softnet Dropped', fmtNum(soft.dropped)],
+        ['Softnet Squeezed', fmtNum(soft.squeezed)]
+      ]);
+    }
+    function renderPacket(p) {
+      const enabled = p.enabled ? 'enabled' : 'disabled';
+      const available = p.available ? '<span class="tag ok">available</span>' : '<span class="tag warn">unavailable</span>';
+      const talkers = (p.talkers || []).slice(0, 8).map(t => `<tr><td class="mono">${t.key}</td><td>${fmtNum(t.packets)}</td><td>${fmtNum(t.bytes)}</td></tr>`).join('');
+      const ports = (p.ports || []).slice(0, 8).map(t => `<tr><td class="mono">${t.key}</td><td>${fmtNum(t.packets)}</td><td>${fmtNum(t.bytes)}</td></tr>`).join('');
+      el('packetPanel').innerHTML = `
+        <div class="kv">
+          <div><span>Status</span><strong>${enabled} ${available}</strong></div>
+          <div><span>Packets</span><strong>${fmtNum(p.packets || 0)}</strong></div>
+          <div><span>Bytes</span><strong>${fmtNum(p.bytes || 0)}</strong></div>
+          <div><span>Error</span><strong>${p.error_code || 0}</strong></div>
+        </div>
+        <table><thead><tr><th>Talker</th><th>Packets</th><th>Bytes</th></tr></thead><tbody>${talkers}</tbody></table>
+        <table><thead><tr><th>Port</th><th>Packets</th><th>Bytes</th></tr></thead><tbody>${ports}</tbody></table>`;
+    }
+    function renderAlerts(alerts) {
+      const box = el('alerts');
+      if (!alerts.length) {
+        box.innerHTML = '<span class="tag ok">No active alerts</span>';
+        return;
+      }
+      box.innerHTML = alerts.map(a =>
+        `<div class="alert"><strong>${a.type}</strong> ${a.iface || ''} ${Number(a.value || 0).toFixed(2)}</div>`).join('');
+    }
+    function fetchSnapshot() {
+      fetch('/api/snapshot').then(r => r.json()).then(renderSnapshot).catch(() => setWsStatus('bad', 'offline'));
+    }
+    function setWsStatus(cls, text) {
+      const s = el('wsStatus');
+      s.className = `status ${cls}`;
+      s.textContent = text;
+    }
+    function connectWs() {
+      if (state.ws) state.ws.close();
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws/metrics`);
+      state.ws = ws;
+      setWsStatus('', 'connecting');
+      ws.onopen = () => {
+        setWsStatus('ok', 'live');
+        ws.send(JSON.stringify({ event: 'hello' }));
+      };
+      ws.onmessage = ev => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'snapshot' && msg.snapshot) renderSnapshot(msg.snapshot);
+        } catch (_) {}
+      };
+      ws.onclose = () => {
+        setWsStatus('bad', 'reconnect');
+        clearTimeout(state.retry);
+        state.retry = setTimeout(connectWs, 1500);
+      };
+      ws.onerror = () => setWsStatus('bad', 'error');
+    }
+    el('ifaceSelect').addEventListener('change', e => {
+      state.selectedIface = e.target.value;
+      renderDetails(selectedIface());
+      drawChart();
+    });
+    el('refreshBtn').addEventListener('click', fetchSnapshot);
+    fetchSnapshot();
+    connectWs();
+  </script>
+</body>
+</html>

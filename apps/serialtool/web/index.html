@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>serialtool</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --line: #cdd3dc;
+      --ink: #17202a;
+      --muted: #657285;
+      --accent: #126a64;
+      --warn: #a44216;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    button, input, select { font: inherit; }
+    button {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 7px 10px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    input, select {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 9px;
+      background: #fff;
+      color: var(--ink);
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+    }
+    aside {
+      border-right: 1px solid var(--line);
+      background: #fff;
+      padding: 16px;
+      overflow: auto;
+    }
+    main {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-width: 0;
+      min-height: 100vh;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: 22px;
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+    h2 {
+      margin: 18px 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      color: var(--muted);
+      letter-spacing: .08em;
+    }
+    label { display: block; margin: 9px 0 4px; color: var(--muted); font-size: 13px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+    .status { color: var(--muted); font-size: 14px; }
+    .terminal {
+      min-height: 0;
+      overflow: auto;
+      padding: 12px 16px;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #101316;
+      color: #e7edf4;
+    }
+    .terminal .rx { color: #b6f2df; }
+    .terminal .tx { color: #ffdf9b; }
+    .terminal .decoded { color: #9eb5ce; }
+    .sendbar {
+      display: grid;
+      grid-template-columns: 110px minmax(0, 1fr) auto auto;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .sessions { display: grid; gap: 6px; }
+    .session {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      cursor: pointer;
+      background: #fbfcfd;
+    }
+    .session.active { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+    .session strong { display: block; font-size: 14px; }
+    .session span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-family: var(--mono); }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 8px; }
+    @media (max-width: 760px) {
+      .app { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid var(--line); }
+      main { min-height: 70vh; }
+      .sendbar { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <h1>serialtool</h1>
+      <button id="refreshPorts">Refresh Ports</button>
+      <h2>New Session</h2>
+      <label for="port">Port</label>
+      <select id="port"></select>
+      <label for="name">Name</label>
+      <input id="name" value="debug">
+      <div class="row">
+        <div>
+          <label for="baud">Baud</label>
+          <input id="baud" value="115200" inputmode="numeric">
+        </div>
+        <div>
+          <label for="bits">Data</label>
+          <select id="bits"><option>8</option><option>7</option><option>6</option><option>5</option></select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label for="parity">Parity</label>
+          <select id="parity"><option>none</option><option>even</option><option>odd</option><option>mark</option><option>space</option></select>
+        </div>
+        <div>
+          <label for="stop">Stop</label>
+          <select id="stop"><option>1</option><option>2</option></select>
+        </div>
+      </div>
+      <label for="flow">Flow</label>
+      <select id="flow"><option>none</option><option>rtscts</option><option>xonxoff</option><option>both</option></select>
+      <div class="actions">
+        <button id="create" class="primary">Create</button>
+        <button id="open">Open</button>
+        <button id="close">Close</button>
+      </div>
+      <h2>Sessions</h2>
+      <div id="sessions" class="sessions"></div>
+      <h2>Capture</h2>
+      <input id="capturePath" placeholder="./uart.jsonl">
+      <div class="actions">
+        <button id="capStart">Start</button>
+        <button id="capStop">Stop</button>
+      </div>
+      <p class="hint">Use the session token returned by the daemon for WebSocket access. Localhost mode does not require an admin token for REST changes.</p>
+    </aside>
+    <main>
+      <div class="topbar">
+        <div>
+          <strong id="title">No session</strong>
+          <div id="status" class="status">Idle</div>
+        </div>
+        <div class="actions">
+          <button id="toggleView">HEX</button>
+          <button id="clear">Clear</button>
+        </div>
+      </div>
+      <div id="terminal" class="terminal"></div>
+      <div class="sendbar">
+        <select id="sendMode"><option value="text">Text</option><option value="hex">HEX</option></select>
+        <input id="sendInput" placeholder="Type bytes or hex">
+        <button id="send" class="primary">Send</button>
+        <button id="break">Break</button>
+      </div>
+    </main>
+  </div>
+  <script>
+    const state = { sessions: [], active: null, token: '', ws: null, hex: false };
+    const $ = (id) => document.getElementById(id);
+
+    function api(path, opts = {}) {
+      return fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts))
+        .then((r) => r.ok ? r.json() : r.json().then((e) => Promise.reject(e)));
+    }
+    function b64(bytes) {
+      let s = '';
+      bytes.forEach((b) => { s += String.fromCharCode(b); });
+      return btoa(s);
+    }
+    function fromB64(text) {
+      return Uint8Array.from(atob(text || ''), (c) => c.charCodeAt(0));
+    }
+    function toHex(bytes) {
+      return Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join(' ');
+    }
+    function textBytes(text) {
+      return new TextEncoder().encode(text);
+    }
+    function hexBytes(text) {
+      const clean = text.replace(/0x/gi, '').replace(/[^0-9a-f]/gi, '');
+      const out = [];
+      for (let i = 0; i + 1 < clean.length; i += 2) out.push(parseInt(clean.slice(i, i + 2), 16));
+      return new Uint8Array(out);
+    }
+    function addLine(cls, prefix, bytes, decoded) {
+      const line = document.createElement('div');
+      line.className = cls;
+      const body = state.hex ? toHex(bytes) : new TextDecoder().decode(bytes).replace(/\r/g, '\\r').replace(/\n/g, '\\n\n');
+      line.textContent = `${prefix} ${body}`;
+      $('terminal').appendChild(line);
+      if (decoded) {
+        const d = document.createElement('div');
+        d.className = 'decoded';
+        d.textContent = `  ${decoded}`;
+        $('terminal').appendChild(d);
+      }
+      $('terminal').scrollTop = $('terminal').scrollHeight;
+    }
+    function renderSessions() {
+      $('sessions').innerHTML = '';
+      state.sessions.forEach((s) => {
+        const el = document.createElement('div');
+        el.className = `session ${state.active && state.active.id === s.id ? 'active' : ''}`;
+        el.innerHTML = `<strong>${s.name} · ${s.state}</strong><span>${s.id} ${s.path}</span>`;
+        el.onclick = () => attach(s, state.token);
+        $('sessions').appendChild(el);
+      });
+    }
+    function refreshSessions() {
+      return api('/api/sessions').then((data) => {
+        state.sessions = data.sessions || [];
+        renderSessions();
+      });
+    }
+    function refreshPorts() {
+      return api('/api/ports').then((data) => {
+        const port = $('port');
+        port.innerHTML = '';
+        (data.ports || []).forEach((p) => {
+          const opt = document.createElement('option');
+          opt.textContent = p;
+          opt.value = p;
+          port.appendChild(opt);
+        });
+        if (!port.options.length) {
+          const opt = document.createElement('option');
+          opt.textContent = '/dev/ttyUSB0';
+          opt.value = '/dev/ttyUSB0';
+          port.appendChild(opt);
+        }
+      });
+    }
+    function attach(session, token) {
+      if (!session || !token) return;
+      if (state.ws) state.ws.close();
+      state.active = session;
+      state.token = token;
+      $('title').textContent = `${session.name} · ${session.path}`;
+      $('status').textContent = session.state;
+      renderSessions();
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      state.ws = new WebSocket(`${proto}//${location.host}/ws/sessions/${session.id}?token=${encodeURIComponent(token)}`);
+      state.ws.onopen = () => state.ws.send(JSON.stringify({ event: 'attach' }));
+      state.ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === 'snapshot') {
+          state.active = msg.session;
+          $('status').textContent = msg.session.state;
+          (msg.session.history || []).forEach((r) => addLine(r.direction, `${r.direction}#${r.seq}`, fromB64(r.data_b64), r.decoded));
+        } else if (msg.record) {
+          addLine(msg.record.direction, `${msg.record.direction}#${msg.record.seq}`, fromB64(msg.record.data_b64), msg.record.decoded);
+        } else if (msg.session) {
+          $('status').textContent = msg.session.state;
+        }
+      };
+      state.ws.onclose = () => { $('status').textContent = 'WebSocket closed'; };
+    }
+    $('refreshPorts').onclick = refreshPorts;
+    $('create').onclick = () => {
+      const body = {
+        path: $('port').value,
+        name: $('name').value,
+        baud: Number($('baud').value),
+        data_bits: Number($('bits').value),
+        parity: $('parity').value,
+        stop_bits: Number($('stop').value),
+        flow: $('flow').value,
+        open: true
+      };
+      api('/api/sessions', { method: 'POST', body: JSON.stringify(body) })
+        .then((data) => {
+          state.token = data.token;
+          state.active = data.session;
+          $('terminal').textContent = '';
+          return refreshSessions().then(() => attach(data.session, data.token));
+        })
+        .catch((e) => { $('status').textContent = e.error || 'create failed'; });
+    };
+    function action(name, body = {}) {
+      if (!state.active) return;
+      api(`/api/sessions/${state.active.id}/${name}`, { method: 'POST', body: JSON.stringify(body) })
+        .then((s) => { state.active = s; $('status').textContent = s.state; return refreshSessions(); })
+        .catch((e) => { $('status').textContent = e.error || `${name} failed`; });
+    }
+    $('open').onclick = () => action('open');
+    $('close').onclick = () => action('close');
+    $('break').onclick = () => action('break');
+    $('capStart').onclick = () => action('capture/start', { path: $('capturePath').value });
+    $('capStop').onclick = () => action('capture/stop');
+    $('send').onclick = () => {
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+      if ($('sendMode').value === 'hex') {
+        state.ws.send(JSON.stringify({ event: 'send_b64', data_b64: b64(hexBytes($('sendInput').value)) }));
+      } else {
+        state.ws.send(JSON.stringify({ event: 'send_b64', data_b64: b64(textBytes($('sendInput').value)) }));
+      }
+      $('sendInput').value = '';
+    };
+    $('sendInput').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') $('send').click(); });
+    $('toggleView').onclick = () => { state.hex = !state.hex; $('toggleView').textContent = state.hex ? 'Text' : 'HEX'; };
+    $('clear').onclick = () => { $('terminal').textContent = ''; };
+    Promise.all([refreshPorts(), refreshSessions()]).catch(() => {});
+  </script>
+</body>
+</html>

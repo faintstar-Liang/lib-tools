@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dotsroomd</title>
+  <style>
+    :root {
+      --bg: #eef2f3;
+      --panel: #ffffff;
+      --ink: #182027;
+      --muted: #60707d;
+      --line: #ccd6dd;
+      --p1: #16697a;
+      --p2: #b23a48;
+      --edge: #263238;
+      --open: #a8b6c1;
+      --box1: rgba(22, 105, 122, 0.18);
+      --box2: rgba(178, 58, 72, 0.18);
+      --accent: #2f6f73;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 18px;
+      background: #24343b;
+      color: #fff;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 14px;
+      padding: 14px;
+      min-height: calc(100vh - 53px);
+    }
+    aside, section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .pane {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .pane:last-child { border-bottom: 0; }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      letter-spacing: 0;
+    }
+    label {
+      display: block;
+      margin: 8px 0 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    input, select {
+      width: 100%;
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 7px 9px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+    }
+    button {
+      min-height: 34px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 7px 11px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #fff;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .row > * { min-width: 0; }
+    .row button { flex: 0 0 auto; }
+    .score {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .score div {
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 8px;
+      background: #f8fafb;
+    }
+    .score strong {
+      display: block;
+      font-size: 22px;
+      line-height: 1;
+      margin-top: 4px;
+    }
+    .p1 { color: var(--p1); }
+    .p2 { color: var(--p2); }
+    .game {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      min-width: 0;
+      min-height: 0;
+    }
+    .bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .status {
+      color: var(--muted);
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .board-wrap {
+      display: grid;
+      place-items: center;
+      min-height: 0;
+      padding: 14px;
+    }
+    canvas {
+      width: min(100%, 720px);
+      aspect-ratio: 1 / 1;
+      max-height: calc(100vh - 110px);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #f8fbfc;
+      touch-action: none;
+    }
+    .kv {
+      display: grid;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .kv span {
+      color: var(--ink);
+      word-break: break-all;
+    }
+    @media (max-width: 820px) {
+      main { grid-template-columns: 1fr; }
+      canvas { max-height: 64vh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>dotsroomd</h1>
+    <div id="health">offline</div>
+  </header>
+  <main>
+    <aside>
+      <div class="pane">
+        <h2>Room</h2>
+        <label for="roomName">Name</label>
+        <input id="roomName" value="Dots Room">
+        <div class="row">
+          <div>
+            <label for="width">Width</label>
+            <select id="width">
+              <option>2</option><option>3</option><option selected>4</option><option>5</option>
+              <option>6</option><option>7</option><option>8</option>
+            </select>
+          </div>
+          <div>
+            <label for="height">Height</label>
+            <select id="height">
+              <option>2</option><option>3</option><option selected>4</option><option>5</option>
+              <option>6</option><option>7</option><option>8</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="create">Create</button>
+          <button id="copy" class="secondary">Copy Link</button>
+        </div>
+      </div>
+      <div class="pane">
+        <h2>Join</h2>
+        <label for="joinRoom">Room ID</label>
+        <input id="joinRoom">
+        <label for="joinToken">Join Token</label>
+        <input id="joinToken">
+        <label for="playerName">Name</label>
+        <div class="row">
+          <input id="playerName" value="Player">
+          <button id="join">Join</button>
+        </div>
+      </div>
+      <div class="pane">
+        <h2>Score</h2>
+        <div class="score">
+          <div><span id="p1Name">P1</span><strong id="p1Score" class="p1">0</strong></div>
+          <div><span id="p2Name">P2</span><strong id="p2Score" class="p2">0</strong></div>
+        </div>
+      </div>
+      <div class="pane kv">
+        <div>Room: <span id="roomId">-</span></div>
+        <div>Role: <span id="role">-</span></div>
+        <div>Turn: <span id="turn">-</span></div>
+        <div>State: <span id="state">-</span></div>
+      </div>
+    </aside>
+    <section class="game">
+      <div class="bar">
+        <div id="title" class="status">No room</div>
+        <button id="reconnect" class="secondary">Reconnect</button>
+      </div>
+      <div class="board-wrap">
+        <canvas id="board" width="900" height="900"></canvas>
+      </div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const state = {
+      room: null,
+      roomId: localStorage.getItem("dg.roomId") || "",
+      joinToken: localStorage.getItem("dg.joinToken") || "",
+      sessionToken: localStorage.getItem("dg.sessionToken") || "",
+      role: localStorage.getItem("dg.role") || "",
+      ws: null,
+      hover: null
+    };
+
+    $("joinRoom").value = state.roomId;
+    $("joinToken").value = state.joinToken;
+    const params = new URLSearchParams(location.search);
+    if (params.get("room")) $("joinRoom").value = params.get("room");
+    if (params.get("join")) $("joinToken").value = params.get("join");
+
+    function api(path, options = {}) {
+      return fetch(path, Object.assign({
+        headers: { "Content-Type": "application/json" }
+      }, options));
+    }
+
+    function saveSession(roomId, joinToken, sessionToken, role) {
+      state.roomId = roomId || state.roomId;
+      state.joinToken = joinToken || state.joinToken;
+      state.sessionToken = sessionToken || state.sessionToken;
+      state.role = role || state.role;
+      localStorage.setItem("dg.roomId", state.roomId);
+      localStorage.setItem("dg.joinToken", state.joinToken);
+      localStorage.setItem("dg.sessionToken", state.sessionToken);
+      localStorage.setItem("dg.role", state.role);
+      $("joinRoom").value = state.roomId;
+      $("joinToken").value = state.joinToken;
+    }
+
+    function setRoom(room) {
+      state.room = room;
+      $("title").textContent = room ? room.name : "No room";
+      $("roomId").textContent = room ? room.id : "-";
+      $("role").textContent = room ? room.viewer_role : "-";
+      $("turn").textContent = room ? room.turn : "-";
+      $("state").textContent = room ? room.state : "-";
+      $("p1Name").textContent = room && room.players[0].name ? room.players[0].name : "P1";
+      $("p2Name").textContent = room && room.players[1].name ? room.players[1].name : "P2";
+      $("p1Score").textContent = room ? room.score_p1 : "0";
+      $("p2Score").textContent = room ? room.score_p2 : "0";
+      draw();
+    }
+
+    async function refreshHealth() {
+      const h = await api("/api/health").then(r => r.json()).catch(() => null);
+      $("health").textContent = h ? `${h.rooms} rooms` : "offline";
+    }
+
+    async function createRoom() {
+      const res = await api("/api/rooms", {
+        method: "POST",
+        body: JSON.stringify({
+          name: $("roomName").value.trim() || "Dots Room",
+          boxes_w: Number($("width").value),
+          boxes_h: Number($("height").value)
+        })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      saveSession(data.room_id, data.join_token, data.session_token, data.player_id);
+      setRoom(data.room);
+      connectWs();
+      refreshHealth();
+    }
+
+    async function joinRoom() {
+      const roomId = $("joinRoom").value.trim();
+      const joinToken = $("joinToken").value.trim();
+      const res = await api(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+        method: "POST",
+        body: JSON.stringify({
+          join_token: joinToken,
+          name: $("playerName").value.trim() || "Player"
+        })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      saveSession(data.room_id, joinToken, data.session_token, data.player_id);
+      setRoom(data.room);
+      connectWs();
+      refreshHealth();
+    }
+
+    function connectWs() {
+      if (!state.roomId || !state.sessionToken) return;
+      if (state.ws) state.ws.close();
+      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+      state.ws = new WebSocket(`${scheme}//${location.host}/ws/rooms/${encodeURIComponent(state.roomId)}?token=${encodeURIComponent(state.sessionToken)}`);
+      state.ws.onopen = () => state.ws.send(JSON.stringify({ event: "hello" }));
+      state.ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.room) setRoom(msg.room);
+      };
+      state.ws.onclose = () => {
+        $("state").textContent = state.room ? `${state.room.state} / offline` : "offline";
+      };
+    }
+
+    function edgeKey(edge) {
+      return `${edge.dir}:${edge.row}:${edge.col}`;
+    }
+
+    function occupiedEdges(room) {
+      const set = new Set();
+      (room.edges || []).forEach(e => set.add(edgeKey(e)));
+      return set;
+    }
+
+    function boxOwner(room, row, col) {
+      const box = (room.boxes || []).find(b => b.row === row && b.col === col);
+      return box ? box.owner : "";
+    }
+
+    function metrics() {
+      const canvas = $("board");
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+      const room = state.room || { boxes_w: 4, boxes_h: 4 };
+      const margin = 90;
+      const usable = Math.min(canvas.width, canvas.height) - margin * 2;
+      const step = usable / Math.max(room.boxes_w, room.boxes_h);
+      const width = step * room.boxes_w;
+      const height = step * room.boxes_h;
+      const left = (canvas.width - width) / 2;
+      const top = (canvas.height - height) / 2;
+      return { canvas, rect, scaleX, scaleY, left, top, step };
+    }
+
+    function hitTest(clientX, clientY) {
+      if (!state.room) return null;
+      const m = metrics();
+      const x = (clientX - m.rect.left) * m.scaleX;
+      const y = (clientY - m.rect.top) * m.scaleY;
+      const room = state.room;
+      const threshold = Math.max(16, m.step * 0.18);
+      let best = null;
+      let bestDist = threshold;
+
+      for (let row = 0; row <= room.boxes_h; row++) {
+        for (let col = 0; col < room.boxes_w; col++) {
+          const x1 = m.left + col * m.step;
+          const x2 = m.left + (col + 1) * m.step;
+          const yy = m.top + row * m.step;
+          if (x >= x1 && x <= x2) {
+            const d = Math.abs(y - yy);
+            if (d < bestDist) { bestDist = d; best = { dir: "h", row, col }; }
+          }
+        }
+      }
+      for (let row = 0; row < room.boxes_h; row++) {
+        for (let col = 0; col <= room.boxes_w; col++) {
+          const xx = m.left + col * m.step;
+          const y1 = m.top + row * m.step;
+          const y2 = m.top + (row + 1) * m.step;
+          if (y >= y1 && y <= y2) {
+            const d = Math.abs(x - xx);
+            if (d < bestDist) { bestDist = d; best = { dir: "v", row, col }; }
+          }
+        }
+      }
+      return best;
+    }
+
+    function draw() {
+      const m = metrics();
+      const ctx = m.canvas.getContext("2d");
+      const room = state.room;
+      ctx.clearRect(0, 0, m.canvas.width, m.canvas.height);
+      ctx.fillStyle = "#f8fbfc";
+      ctx.fillRect(0, 0, m.canvas.width, m.canvas.height);
+      if (!room) return;
+
+      for (let row = 0; row < room.boxes_h; row++) {
+        for (let col = 0; col < room.boxes_w; col++) {
+          const owner = boxOwner(room, row, col);
+          if (!owner) continue;
+          ctx.fillStyle = owner === "p1" ? getComputedStyle(document.documentElement).getPropertyValue("--box1") : getComputedStyle(document.documentElement).getPropertyValue("--box2");
+          ctx.fillRect(m.left + col * m.step + 7, m.top + row * m.step + 7, m.step - 14, m.step - 14);
+        }
+      }
+
+      const taken = occupiedEdges(room);
+      function strokeEdge(edge, color, width) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        if (edge.dir === "h") {
+          ctx.moveTo(m.left + edge.col * m.step, m.top + edge.row * m.step);
+          ctx.lineTo(m.left + (edge.col + 1) * m.step, m.top + edge.row * m.step);
+        } else {
+          ctx.moveTo(m.left + edge.col * m.step, m.top + edge.row * m.step);
+          ctx.lineTo(m.left + edge.col * m.step, m.top + (edge.row + 1) * m.step);
+        }
+        ctx.stroke();
+      }
+
+      for (let row = 0; row <= room.boxes_h; row++) {
+        for (let col = 0; col < room.boxes_w; col++) {
+          const e = { dir: "h", row, col };
+          strokeEdge(e, taken.has(edgeKey(e)) ? "#263238" : "#b4c0c8", taken.has(edgeKey(e)) ? 9 : 3);
+        }
+      }
+      for (let row = 0; row < room.boxes_h; row++) {
+        for (let col = 0; col <= room.boxes_w; col++) {
+          const e = { dir: "v", row, col };
+          strokeEdge(e, taken.has(edgeKey(e)) ? "#263238" : "#b4c0c8", taken.has(edgeKey(e)) ? 9 : 3);
+        }
+      }
+      if (state.hover && !taken.has(edgeKey(state.hover)) && room.state === "playing" && room.turn === room.viewer_role) {
+        strokeEdge(state.hover, room.viewer_role === "p1" ? "#16697a" : "#b23a48", 10);
+      }
+      ctx.fillStyle = "#111820";
+      for (let row = 0; row <= room.boxes_h; row++) {
+        for (let col = 0; col <= room.boxes_w; col++) {
+          ctx.beginPath();
+          ctx.arc(m.left + col * m.step, m.top + row * m.step, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    $("board").addEventListener("pointermove", (ev) => {
+      state.hover = hitTest(ev.clientX, ev.clientY);
+      draw();
+    });
+    $("board").addEventListener("pointerleave", () => {
+      state.hover = null;
+      draw();
+    });
+    $("board").addEventListener("pointerdown", (ev) => {
+      const edge = hitTest(ev.clientX, ev.clientY);
+      if (!edge || !state.room || !state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+      state.ws.send(JSON.stringify(Object.assign({ event: "claim_edge", version: state.room.version }, edge)));
+    });
+    window.addEventListener("resize", draw);
+    $("create").onclick = createRoom;
+    $("join").onclick = joinRoom;
+    $("reconnect").onclick = connectWs;
+    $("copy").onclick = () => {
+      if (!state.roomId || !state.joinToken) return;
+      const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(state.roomId)}&join=${encodeURIComponent(state.joinToken)}`;
+      navigator.clipboard.writeText(url);
+    };
+
+    refreshHealth();
+    if (state.roomId && state.sessionToken) connectWs();
+    setInterval(refreshHealth, 3000);
+  </script>
+</body>
+</html>

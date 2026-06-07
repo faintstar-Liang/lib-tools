@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>netaudit</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f8fb;
+      --panel: #ffffff;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d7dee8;
+      --accent: #0b7285;
+      --good: #087f5b;
+      --warn: #b54708;
+      --bad: #b42318;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 3;
+    }
+    h1 { font-size: 18px; margin: 0; letter-spacing: 0; }
+    main { padding: 18px; max-width: 1440px; margin: 0 auto; }
+    .status { display: flex; gap: 10px; align-items: center; color: var(--muted); flex-wrap: wrap; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); display: inline-block; }
+    .dot.ok { background: var(--good); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .metric, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+    .metric { padding: 12px; min-height: 76px; }
+    .metric .label { color: var(--muted); font-size: 12px; }
+    .metric .value { font-size: 24px; font-weight: 700; margin-top: 6px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 16px;
+    }
+    .panel { overflow: hidden; }
+    .panel h2 {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .panel .body { padding: 12px 14px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #edf1f6; vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    td.small { color: var(--muted); font-size: 12px; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 12px;
+      background: #f8fafc;
+    }
+    .sev-info { color: var(--muted); }
+    .sev-low { color: var(--accent); }
+    .sev-medium { color: var(--warn); }
+    .sev-high, .sev-critical { color: var(--bad); font-weight: 700; }
+    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button, select, input {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font: inherit;
+    }
+    button { cursor: pointer; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    @media (max-width: 980px) {
+      .grid { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+      .layout { grid-template-columns: 1fr; }
+      header { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>netaudit</h1>
+      <div class="status"><span id="wsDot" class="dot"></span><span id="wsText">connecting</span><span id="updated"></span></div>
+    </div>
+    <div class="toolbar">
+      <input id="token" type="password" placeholder="token">
+      <button id="saveToken">Token</button>
+      <button id="refresh" class="primary">Refresh</button>
+      <button id="report">Report</button>
+    </div>
+  </header>
+  <main>
+    <section class="grid">
+      <div class="metric"><div class="label">Packets</div><div id="mPackets" class="value">0</div></div>
+      <div class="metric"><div class="label">Bytes</div><div id="mBytes" class="value">0</div></div>
+      <div class="metric"><div class="label">Flows</div><div id="mFlows" class="value">0</div></div>
+      <div class="metric"><div class="label">Events</div><div id="mEvents" class="value">0</div></div>
+      <div class="metric"><div class="label">Findings</div><div id="mFindings" class="value">0</div></div>
+    </section>
+    <section class="layout">
+      <div class="panel">
+        <h2><span>Flow Hotspots</span><span class="pill" id="hookCounts">packet 0 input 0 forward 0</span></h2>
+        <div class="body">
+          <table>
+            <thead><tr><th>Flow</th><th>Packets</th><th>Bytes</th></tr></thead>
+            <tbody id="flows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h2><span>Protocol Mix</span><span class="pill" id="protoCounts">dns 0 http 0 tls 0</span></h2>
+        <div class="body">
+          <pre id="health">loading...</pre>
+        </div>
+      </div>
+    </section>
+    <section class="layout" style="margin-top:16px">
+      <div class="panel">
+        <h2><span>Risk Timeline</span><select id="severity"><option value="info">all</option><option value="medium">medium+</option><option value="high">high+</option></select></h2>
+        <div class="body">
+          <table>
+            <thead><tr><th>Severity</th><th>Title</th><th>Evidence</th></tr></thead>
+            <tbody id="events"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h2><span>Findings</span><span class="pill">deduplicated</span></h2>
+        <div class="body">
+          <table>
+            <thead><tr><th>Severity</th><th>Title</th><th>Count</th></tr></thead>
+            <tbody id="findings"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script>
+    const state = { token: localStorage.getItem('netaudit.token') || '', snapshot: null };
+    const $ = (id) => document.getElementById(id);
+    $('token').value = state.token;
+    function authQuery() { return state.token ? '?token=' + encodeURIComponent(state.token) : ''; }
+    function headers() { return state.token ? { 'X-Netaudit-Token': state.token } : {}; }
+    function fmt(n) {
+      n = Number(n || 0);
+      if (n >= 1e9) return (n / 1e9).toFixed(1) + 'G';
+      if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+      return String(n);
+    }
+    function text(v) { return String(v == null ? '' : v); }
+    function render(snapshot) {
+      state.snapshot = snapshot;
+      const counts = snapshot.counts || {};
+      const hooks = counts.hooks || {};
+      const protos = counts.protocols || {};
+      $('mPackets').textContent = fmt(counts.packets);
+      $('mBytes').textContent = fmt(counts.bytes);
+      $('mFlows').textContent = fmt(counts.flows);
+      $('mEvents').textContent = fmt(counts.events);
+      $('mFindings').textContent = fmt(counts.findings);
+      $('hookCounts').textContent = `packet ${fmt(hooks.packet)} input ${fmt(hooks.input)} forward ${fmt(hooks.forward)}`;
+      $('protoCounts').textContent = `dns ${fmt(protos.dns)} http ${fmt(protos.http)} tls ${fmt(protos.tls)}`;
+      $('flows').innerHTML = (snapshot.top_flows || []).map(f => `<tr><td>${text(f.key)}</td><td>${fmt(f.packets)}</td><td>${fmt(f.bytes)}</td></tr>`).join('') || '<tr><td colspan="3" class="small">No flow data yet.</td></tr>';
+      const events = ((snapshot.recent_events || {}).events || []);
+      $('events').innerHTML = events.map(e => `<tr><td class="sev-${text(e.severity)}">${text(e.severity)}</td><td>${text(e.title)}<div class="small">${text(e.flow_key)}</div></td><td>${text(e.evidence)}</td></tr>`).join('') || '<tr><td colspan="3" class="small">No risk events yet.</td></tr>';
+      const findings = ((snapshot.findings || {}).findings || []);
+      $('findings').innerHTML = findings.map(f => `<tr><td class="sev-${text(f.severity)}">${text(f.severity)}</td><td>${text(f.title)}<div class="small">${text(f.evidence)}</div></td><td>${fmt(f.count)}</td></tr>`).join('') || '<tr><td colspan="3" class="small">No findings yet.</td></tr>';
+      $('updated').textContent = 'updated ' + new Date().toLocaleTimeString();
+    }
+    async function refresh() {
+      const res = await fetch('/api/snapshot' + authQuery(), { headers: headers() });
+      if (res.ok) render(await res.json());
+      const health = await fetch('/api/health' + authQuery(), { headers: headers() });
+      $('health').textContent = health.ok ? JSON.stringify(await health.json(), null, 2) : 'health unavailable';
+    }
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(proto + '//' + location.host + '/ws/audit' + authQuery());
+      ws.onopen = () => { $('wsDot').classList.add('ok'); $('wsText').textContent = 'live'; ws.send(JSON.stringify({ event: 'hello' })); };
+      ws.onclose = () => { $('wsDot').classList.remove('ok'); $('wsText').textContent = 'reconnecting'; setTimeout(connect, 1500); };
+      ws.onerror = () => { $('wsText').textContent = 'socket error'; };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'snapshot') render(msg.snapshot);
+        } catch (_) {}
+      };
+    }
+    $('saveToken').onclick = () => { state.token = $('token').value; localStorage.setItem('netaudit.token', state.token); refresh(); };
+    $('refresh').onclick = refresh;
+    $('severity').onchange = refresh;
+    $('report').onclick = () => { window.open('/api/report?format=html' + (state.token ? '&token=' + encodeURIComponent(state.token) : ''), '_blank'); };
+    refresh().catch(() => {});
+    connect();
+  </script>
+</body>
+</html>
