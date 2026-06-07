@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cligw</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f8;
+      --panel: #ffffff;
+      --ink: #17202a;
+      --muted: #5d6b7a;
+      --line: #d6dde5;
+      --accent: #126e82;
+      --accent-2: #8a5a00;
+      --term: #101418;
+      --term-ink: #d8f3dc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.4 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 18px;
+      background: #263238;
+      color: #fff;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 14px;
+      padding: 14px;
+      min-height: calc(100vh - 52px);
+    }
+    aside, section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    aside {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .pane {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .pane:last-child { border-bottom: 0; }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      letter-spacing: 0;
+    }
+    label {
+      display: block;
+      margin: 8px 0 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    input, select {
+      width: 100%;
+      min-height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      padding: 7px 9px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    button {
+      min-height: 34px;
+      border: 1px solid transparent;
+      border-radius: 4px;
+      padding: 7px 11px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #fff;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    button.warn {
+      background: var(--accent-2);
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .row > * { min-width: 0; }
+    .row button { flex: 0 0 auto; }
+    .sessions {
+      display: grid;
+      gap: 6px;
+      max-height: 260px;
+      overflow: auto;
+    }
+    .session {
+      display: grid;
+      gap: 2px;
+      width: 100%;
+      text-align: left;
+      padding: 8px;
+      background: #eef3f5;
+      color: var(--ink);
+      border: 1px solid transparent;
+    }
+    .session.active { border-color: var(--accent); background: #e4f2f4; }
+    .session small { color: var(--muted); }
+    .terminal-wrap {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-height: 0;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .status {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    pre {
+      margin: 0;
+      padding: 12px;
+      overflow: auto;
+      background: var(--term);
+      color: var(--term-ink);
+      font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+      min-height: 0;
+    }
+    .command {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 8px;
+      padding: 10px 12px;
+      border-top: 1px solid var(--line);
+    }
+    @media (max-width: 780px) {
+      main { grid-template-columns: 1fr; }
+      aside { order: 2; }
+      section { min-height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>cligw</h1>
+    <div id="health">offline</div>
+  </header>
+  <main>
+    <aside>
+      <div class="pane">
+        <h2>Gateway</h2>
+        <label for="token">Token</label>
+        <input id="token" autocomplete="off">
+      </div>
+      <div class="pane">
+        <h2>Session</h2>
+        <label for="profile">Profile</label>
+        <select id="profile"></select>
+        <label for="name">Name</label>
+        <div class="row">
+          <input id="name" value="dut1">
+          <button id="create">Open</button>
+        </div>
+      </div>
+      <div class="pane">
+        <h2>Active</h2>
+        <div id="sessions" class="sessions"></div>
+      </div>
+    </aside>
+    <section class="terminal-wrap">
+      <div class="toolbar">
+        <div id="current" class="status">No session</div>
+        <div class="row">
+          <button id="copy" class="secondary">Copy</button>
+          <button id="clear" class="warn">Clear</button>
+        </div>
+      </div>
+      <pre id="terminal"></pre>
+      <div class="command">
+        <input id="cmd" autocomplete="off">
+        <button id="send">Send</button>
+      </div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const state = { sessions: [], active: null, ws: null };
+
+    function tokenQuery() {
+      const token = $("token").value.trim();
+      return token ? `?token=${encodeURIComponent(token)}` : "";
+    }
+
+    function api(path, options = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+      const token = $("token").value.trim();
+      if (token) headers["X-Cligw-Token"] = token;
+      return fetch(path, Object.assign({}, options, { headers }));
+    }
+
+    function appendText(text) {
+      const term = $("terminal");
+      term.textContent += text;
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function b64ToText(b64) {
+      const bin = atob(b64 || "");
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    function renderSessions() {
+      const list = $("sessions");
+      list.innerHTML = "";
+      state.sessions.forEach((s) => {
+        const button = document.createElement("button");
+        button.className = "session" + (state.active && state.active.id === s.id ? " active" : "");
+        button.innerHTML = `<strong>${s.name}</strong><small>${s.profile} · ${s.state}</small>`;
+        button.onclick = () => attach(s);
+        list.appendChild(button);
+      });
+    }
+
+    async function refresh() {
+      const health = await api("/api/health").then(r => r.json()).catch(() => null);
+      $("health").textContent = health ? `${health.sessions} sessions` : "offline";
+      const profiles = await api("/api/profiles").then(r => r.json()).catch(() => ({ profiles: [] }));
+      $("profile").innerHTML = "";
+      profiles.profiles.forEach((p) => {
+        const option = document.createElement("option");
+        option.value = p.name;
+        option.textContent = `${p.name} (${p.host}:${p.port})`;
+        $("profile").appendChild(option);
+      });
+      const sessions = await api("/api/sessions").then(r => r.json()).catch(() => ({ sessions: [] }));
+      state.sessions = sessions.sessions || [];
+      renderSessions();
+    }
+
+    function closeWs() {
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+    }
+
+    function attach(session) {
+      closeWs();
+      state.active = session;
+      $("current").textContent = `${session.name} · ${session.state}`;
+      $("terminal").textContent = "";
+      renderSessions();
+      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+      state.ws = new WebSocket(`${scheme}//${location.host}/ws/sessions/${encodeURIComponent(session.id)}${tokenQuery()}`);
+      state.ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "snapshot") {
+          state.active = msg.session;
+          $("current").textContent = `${msg.session.name} · ${msg.session.state}`;
+          $("terminal").textContent = b64ToText(msg.session.history_b64 || "");
+        } else if (msg.event === "output") {
+          appendText(b64ToText(msg.data_b64));
+        } else if (msg.event === "status") {
+          $("current").textContent = `${msg.session || msg.session_id} · ${msg.state}`;
+        }
+      };
+      state.ws.onclose = () => { $("current").textContent = state.active ? `${state.active.name} · detached` : "No session"; };
+    }
+
+    async function createSession() {
+      const profile = $("profile").value;
+      const name = $("name").value.trim();
+      const res = await api("/api/sessions", {
+        method: "POST",
+        body: JSON.stringify({ profile, name })
+      });
+      if (!res.ok) return;
+      const session = await res.json();
+      await refresh();
+      attach(session);
+    }
+
+    function sendCommand() {
+      const text = $("cmd").value;
+      if (!state.ws || state.ws.readyState !== WebSocket.OPEN) return;
+      state.ws.send(JSON.stringify({ event: "send_text", text: text + "\r\n" }));
+      $("cmd").value = "";
+    }
+
+    $("create").onclick = createSession;
+    $("send").onclick = sendCommand;
+    $("cmd").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") sendCommand();
+    });
+    $("clear").onclick = () => { $("terminal").textContent = ""; };
+    $("copy").onclick = () => navigator.clipboard.writeText($("terminal").textContent);
+    refresh();
+    setInterval(refresh, 3000);
+  </script>
+</body>
+</html>

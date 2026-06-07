@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>trailroomd</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101315;
+      --panel: #181d20;
+      --line: #2c353a;
+      --text: #e9f0ef;
+      --muted: #91a09d;
+      --accent: #28d6c6;
+      --danger: #ff6b6b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    button, input {
+      font: inherit;
+    }
+    button {
+      border: 1px solid var(--line);
+      background: #22292d;
+      color: var(--text);
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #06100f;
+      font-weight: 700;
+    }
+    button.danger {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #170504;
+      font-weight: 700;
+    }
+    input {
+      min-height: 38px;
+      border: 1px solid var(--line);
+      background: #0f1315;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 0 10px;
+      min-width: 0;
+    }
+    .shell {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-height: 100vh;
+    }
+    .topbar {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 14px;
+      align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #14191b;
+    }
+    .brand {
+      font-weight: 800;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(110px, 180px) minmax(120px, 1fr) auto auto auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .status {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .arena-wrap {
+      display: grid;
+      grid-template-columns: 1fr 260px;
+      min-height: 0;
+    }
+    .stage {
+      position: relative;
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      min-width: 0;
+    }
+    canvas {
+      width: min(100%, calc((100vh - 96px) * 800 / 520));
+      max-height: calc(100vh - 96px);
+      aspect-ratio: 800 / 520;
+      background: #060808;
+      border: 1px solid #2a3535;
+      border-radius: 8px;
+      touch-action: none;
+    }
+    .touch {
+      position: absolute;
+      inset: auto 16px 20px 16px;
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .touch button {
+      pointer-events: auto;
+      min-height: 58px;
+      font-size: 24px;
+      background: rgba(34, 41, 45, .82);
+    }
+    .side {
+      border-left: 1px solid var(--line);
+      background: var(--panel);
+      padding: 14px;
+      overflow: auto;
+    }
+    .roomline {
+      display: grid;
+      gap: 5px;
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .roomline strong {
+      color: var(--text);
+      font-size: 16px;
+    }
+    .scoreboard {
+      display: grid;
+      gap: 8px;
+    }
+    .player {
+      display: grid;
+      grid-template-columns: 12px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      min-height: 34px;
+      padding: 6px 0;
+      border-bottom: 1px solid #252d31;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .muted { color: var(--muted); }
+    .hint {
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    @media (max-width: 760px) {
+      .topbar {
+        grid-template-columns: 1fr;
+      }
+      .controls {
+        grid-template-columns: 1fr 1fr;
+      }
+      .status {
+        text-align: left;
+      }
+      .arena-wrap {
+        grid-template-columns: 1fr;
+      }
+      .side {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      .touch {
+        display: grid;
+      }
+      canvas {
+        width: 100%;
+        max-height: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">trailroomd</div>
+      <div class="controls">
+        <input id="name" maxlength="32" placeholder="昵称" value="Player">
+        <input id="join" placeholder="加入链接或 room:token">
+        <button id="create" class="primary">创建房间</button>
+        <button id="joinBtn">加入</button>
+        <button id="ready" class="danger">Ready</button>
+      </div>
+      <div id="status" class="status">未连接</div>
+    </header>
+    <main class="arena-wrap">
+      <section class="stage">
+        <canvas id="arena" width="800" height="520"></canvas>
+        <div class="touch">
+          <button id="left">↺</button>
+          <button id="right">↻</button>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="roomline">
+          <strong id="roomName">光迹竞技场</strong>
+          <span id="roomMeta">创建或加入房间后开始</span>
+          <span id="invite" class="muted"></span>
+        </div>
+        <div id="players" class="scoreboard"></div>
+        <div class="hint">
+          键盘使用 ←/→ 或 A/D 转向。移动端按住底部两侧按钮转向。所有位置、碰撞和计分都由服务端判定。
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script>
+  (() => {
+    const canvas = document.getElementById('arena');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const roomNameEl = document.getElementById('roomName');
+    const roomMetaEl = document.getElementById('roomMeta');
+    const inviteEl = document.getElementById('invite');
+    const playersEl = document.getElementById('players');
+    const nameEl = document.getElementById('name');
+    const joinEl = document.getElementById('join');
+    const createBtn = document.getElementById('create');
+    const joinBtn = document.getElementById('joinBtn');
+    const readyBtn = document.getElementById('ready');
+    const leftBtn = document.getElementById('left');
+    const rightBtn = document.getElementById('right');
+
+    let roomId = localStorage.getItem('trail.room') || '';
+    let joinToken = localStorage.getItem('trail.join') || '';
+    let sessionToken = localStorage.getItem('trail.session') || '';
+    let room = null;
+    let ws = null;
+    let turn = 0;
+    let lastTurn = 0;
+    let keys = new Set();
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function api(path, opts = {}) {
+      return fetch(path, Object.assign({
+        headers: { 'Content-Type': 'application/json' }
+      }, opts)).then(async res => {
+        const text = await res.text();
+        const data = text ? JSON.parse(text) : {};
+        if (!res.ok) throw new Error(data.message || data.error || res.statusText);
+        return data;
+      });
+    }
+
+    function saveSession(data) {
+      roomId = data.room_id || roomId;
+      joinToken = data.join_token || joinToken;
+      sessionToken = data.session_token || sessionToken;
+      localStorage.setItem('trail.room', roomId);
+      localStorage.setItem('trail.join', joinToken);
+      localStorage.setItem('trail.session', sessionToken);
+      if (joinToken) {
+        const url = new URL(location.href);
+        url.hash = `room=${roomId}&token=${joinToken}`;
+        inviteEl.textContent = url.toString();
+      }
+    }
+
+    function parseJoin(text) {
+      const value = text.trim();
+      if (!value) return null;
+      try {
+        const url = new URL(value, location.href);
+        const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+        return { room: hash.get('room') || '', token: hash.get('token') || '' };
+      } catch (_) {
+        const parts = value.split(':');
+        return { room: parts[0] || '', token: parts[1] || '' };
+      }
+    }
+
+    function connectWs() {
+      if (!roomId || !sessionToken) return;
+      if (ws) ws.close();
+      const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${scheme}://${location.host}/ws/rooms/${roomId}?token=${encodeURIComponent(sessionToken)}`);
+      ws.onopen = () => {
+        setStatus('已连接');
+        send({ event: 'hello' });
+        send({ event: 'set_name', name: nameEl.value || 'Player' });
+      };
+      ws.onclose = () => setStatus('连接断开');
+      ws.onerror = () => setStatus('连接错误');
+      ws.onmessage = ev => {
+        const msg = JSON.parse(ev.data);
+        if (msg.room) {
+          room = msg.room;
+          renderSide();
+        } else if (msg.event === 'error') {
+          setStatus(msg.message || '错误');
+        }
+      };
+    }
+
+    function send(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+      }
+    }
+
+    function createRoom() {
+      api('/api/rooms', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Trail Room' })
+      }).then(data => {
+        saveSession(data);
+        room = data.room;
+        renderSide();
+        connectWs();
+      }).catch(err => setStatus(err.message));
+    }
+
+    function joinRoom() {
+      const parsed = parseJoin(joinEl.value);
+      if (!parsed || !parsed.room || !parsed.token) {
+        setStatus('加入信息无效');
+        return;
+      }
+      api(`/api/rooms/${encodeURIComponent(parsed.room)}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ join_token: parsed.token, name: nameEl.value || 'Player' })
+      }).then(data => {
+        joinToken = parsed.token;
+        saveSession(data);
+        room = data.room;
+        renderSide();
+        connectWs();
+      }).catch(err => setStatus(err.message));
+    }
+
+    function ready() {
+      send({ event: 'ready', ready: true });
+    }
+
+    function updateTurn() {
+      let next = 0;
+      if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) next -= 1;
+      if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) next += 1;
+      next = Math.max(-1, Math.min(1, next));
+      turn = next;
+      if (turn !== lastTurn) {
+        lastTurn = turn;
+        send({ event: 'input', turn });
+      }
+    }
+
+    function renderSide() {
+      if (!room) return;
+      roomNameEl.textContent = room.name || 'Trail Room';
+      roomMetaEl.textContent = `${room.state} · round ${room.round || 0} · ${room.players.length} players · ${room.spectators || 0} spectators`;
+      playersEl.innerHTML = '';
+      room.players.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'player';
+        row.innerHTML = `<span class="swatch" style="background:${p.color}"></span><span>${escapeHtml(p.name)} ${p.ready ? '· ready' : ''} ${p.alive ? '' : '· out'}</span><strong>${p.score}</strong>`;
+        playersEl.appendChild(row);
+      });
+    }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function decodeGrid(b64) {
+      if (!b64) return null;
+      const raw = atob(b64);
+      const arr = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+      return arr;
+    }
+
+    function draw() {
+      ctx.fillStyle = '#060808';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#162021';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 40) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 40) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+      if (room) {
+        const grid = decodeGrid(room.grid_b64);
+        if (grid) {
+          for (let gy = 0; gy < room.grid_h; gy++) {
+            for (let gx = 0; gx < room.grid_w; gx++) {
+              const v = grid[gy * room.grid_w + gx];
+              if (!v) continue;
+              const p = room.players[v - 1];
+              ctx.fillStyle = p ? p.color : '#ffffff';
+              ctx.fillRect(gx * room.cell_size, gy * room.cell_size, room.cell_size, room.cell_size);
+            }
+          }
+        }
+        room.players.forEach(p => {
+          ctx.beginPath();
+          ctx.fillStyle = p.color;
+          ctx.arc(p.x, p.y, p.alive ? 5 : 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        if (room.state !== 'playing') {
+          ctx.fillStyle = 'rgba(0, 0, 0, .38)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#e9f0ef';
+          ctx.textAlign = 'center';
+          ctx.font = '700 28px system-ui';
+          const text = room.state === 'lobby' ? '等待玩家 Ready' :
+                       room.state === 'round_over' ? '本轮结束，Ready 开始下一轮' :
+                       room.state === 'finished' ? `游戏结束：${room.game_winner}` : room.state;
+          ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+        }
+      } else {
+        ctx.fillStyle = '#91a09d';
+        ctx.textAlign = 'center';
+        ctx.font = '700 24px system-ui';
+        ctx.fillText('创建或加入一个房间', canvas.width / 2, canvas.height / 2);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    createBtn.addEventListener('click', createRoom);
+    joinBtn.addEventListener('click', joinRoom);
+    readyBtn.addEventListener('click', ready);
+    nameEl.addEventListener('change', () => send({ event: 'set_name', name: nameEl.value || 'Player' }));
+    window.addEventListener('keydown', ev => { keys.add(ev.key); updateTurn(); });
+    window.addEventListener('keyup', ev => { keys.delete(ev.key); updateTurn(); });
+
+    function bindTouch(button, value) {
+      const down = ev => { ev.preventDefault(); turn = value; lastTurn = value; send({ event: 'input', turn: value }); };
+      const up = ev => { ev.preventDefault(); turn = 0; lastTurn = 0; send({ event: 'input', turn: 0 }); };
+      button.addEventListener('pointerdown', down);
+      button.addEventListener('pointerup', up);
+      button.addEventListener('pointercancel', up);
+      button.addEventListener('pointerleave', up);
+    }
+    bindTouch(leftBtn, -1);
+    bindTouch(rightBtn, 1);
+
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (hash.get('room') && hash.get('token')) {
+      joinEl.value = `${hash.get('room')}:${hash.get('token')}`;
+    } else if (roomId && joinToken) {
+      joinEl.value = `${roomId}:${joinToken}`;
+    }
+    if (roomId && sessionToken) connectWs();
+    draw();
+  })();
+  </script>
+</body>
+</html>

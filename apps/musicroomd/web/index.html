@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>musicroomd</title>
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">musicroomd</div>
+    <div id="status" class="status">未连接</div>
+  </header>
+
+  <main class="shell">
+    <section class="workspace">
+      <div class="panel room-panel">
+        <div class="panel-head">
+          <h1 id="roomName">音乐室</h1>
+          <div id="roomMeta" class="meta">创建或加入房间</div>
+        </div>
+
+        <div class="controls">
+          <input id="roomTitle" type="text" placeholder="房间名称" value="Music Room">
+          <button id="createRoom" type="button">创建</button>
+          <input id="joinRoomId" type="text" placeholder="房间 ID">
+          <input id="joinToken" type="text" placeholder="Token">
+          <input id="nickname" type="text" placeholder="昵称" value="Listener">
+          <button id="joinRoom" type="button">加入</button>
+        </div>
+
+        <audio id="player" controls preload="metadata"></audio>
+
+        <div class="transport">
+          <button id="playBtn" type="button">播放</button>
+          <button id="pauseBtn" type="button">暂停</button>
+          <button id="skipBtn" type="button">跳过</button>
+        </div>
+      </div>
+
+      <div class="panel queue-panel">
+        <div class="panel-head">
+          <h2>队列</h2>
+          <div id="playbackState" class="meta">stopped</div>
+        </div>
+        <ol id="queue" class="queue"></ol>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>曲库</h2>
+          <div id="trackCount" class="meta">0 首</div>
+        </div>
+        <div class="source-row">
+          <input id="sourcePath" type="text" placeholder="本地目录或 M3U 文件">
+          <select id="sourceType">
+            <option value="local">本地目录</option>
+            <option value="m3u">M3U</option>
+          </select>
+          <button id="addSource" type="button">添加</button>
+        </div>
+        <div class="search-row">
+          <input id="query" type="search" placeholder="搜索音乐">
+          <button id="searchBtn" type="button">搜索</button>
+        </div>
+        <ul id="results" class="results"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>成员</h2>
+          <div id="memberCount" class="meta">0 人</div>
+        </div>
+        <ul id="members" class="members"></ul>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/assets/app.js"></script>
+</body>
+</html>

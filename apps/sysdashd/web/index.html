@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sysdashd</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7f4;
+      --panel: #ffffff;
+      --panel-2: #eef2ee;
+      --ink: #1b241f;
+      --muted: #66736b;
+      --line: #d9e1da;
+      --cpu: #1f7a8c;
+      --mem: #8a5a0a;
+      --net: #2f7d48;
+      --io: #9b3d2e;
+      --warn: #a05a00;
+      --bad: #b12f2f;
+      --ok: #287a45;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 13px 18px;
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 760;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 2px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    input, button, a.button {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      min-height: 32px;
+      padding: 6px 9px;
+      text-decoration: none;
+    }
+    button, a.button { cursor: pointer; }
+    input {
+      width: 180px;
+    }
+    .status {
+      min-width: 98px;
+      text-align: center;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .status.ok { color: var(--ok); }
+    .status.bad { color: var(--bad); }
+    main {
+      width: min(1680px, 100%);
+      margin: 0 auto;
+      padding: 14px 18px 28px;
+      display: grid;
+      gap: 12px;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(120px, 1fr));
+      gap: 9px;
+    }
+    .metric, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      min-width: 0;
+    }
+    .metric {
+      min-height: 78px;
+      padding: 11px;
+    }
+    .label {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0;
+    }
+    .value {
+      margin-top: 5px;
+      font-size: 20px;
+      font-weight: 760;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .delta {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.35fr .65fr;
+      gap: 12px;
+    }
+    .grid3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .panel {
+      overflow: hidden;
+    }
+    .panel h2 {
+      margin: 0;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      font-size: 14px;
+      font-weight: 740;
+    }
+    .panel-body {
+      padding: 12px;
+      min-width: 0;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 250px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fbfcfb;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0;
+      background: #f8faf8;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    .scroll {
+      max-height: 430px;
+      overflow: auto;
+    }
+    .kv {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+    }
+    .kv div {
+      min-width: 0;
+      padding-bottom: 7px;
+      border-bottom: 1px solid var(--line);
+    }
+    .kv span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+    }
+    .kv strong {
+      display: block;
+      margin-top: 3px;
+      overflow-wrap: anywhere;
+    }
+    .tag {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--panel-2);
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .tag.ok { color: var(--ok); background: #e7f5ec; }
+    .tag.warn { color: var(--warn); background: #fff3d7; }
+    .tag.bad { color: var(--bad); background: #ffe8e8; }
+    .alert {
+      padding: 8px 9px;
+      border: 1px solid #edc982;
+      border-radius: 6px;
+      background: #fff8e8;
+      color: #6a4510;
+      margin-bottom: 8px;
+    }
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    @media (max-width: 1280px) {
+      .metrics { grid-template-columns: repeat(4, minmax(120px, 1fr)); }
+      .grid, .grid3 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 720px) {
+      header { align-items: flex-start; flex-direction: column; }
+      .toolbar { justify-content: flex-start; }
+      main { padding: 12px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .value { font-size: 17px; }
+      .kv { grid-template-columns: 1fr; }
+      th, td { padding: 7px 6px; }
+      input { width: min(220px, 100%); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>sysdashd</h1>
+        <div class="sub">Linux system resource dashboard</div>
+      </div>
+      <div class="toolbar">
+        <input id="tokenInput" type="password" autocomplete="off" placeholder="token">
+        <button id="saveTokenBtn">Token</button>
+        <button id="refreshBtn">Refresh</button>
+        <a class="button" href="/metrics" target="_blank" rel="noreferrer">Metrics</a>
+        <div id="wsStatus" class="status">connecting</div>
+      </div>
+    </header>
+
+    <main>
+      <section class="metrics">
+        <div class="metric"><div class="label">CPU</div><div id="cpuPct" class="value">0%</div><div id="loadInfo" class="delta">load 0.00</div></div>
+        <div class="metric"><div class="label">Memory</div><div id="memPct" class="value">0%</div><div id="memInfo" class="delta">0 / 0</div></div>
+        <div class="metric"><div class="label">Swap</div><div id="swapPct" class="value">0%</div><div id="swapInfo" class="delta">0 / 0</div></div>
+        <div class="metric"><div class="label">Disk Read</div><div id="diskRead" class="value">0 B/s</div><div id="diskWrite" class="delta">write 0 B/s</div></div>
+        <div class="metric"><div class="label">Network RX</div><div id="netRx" class="value">0 bit/s</div><div id="netTx" class="delta">tx 0 bit/s</div></div>
+        <div class="metric"><div class="label">Processes</div><div id="procCount" class="value">0</div><div id="threadCount" class="delta">0 threads</div></div>
+        <div class="metric"><div class="label">Filesystems</div><div id="fsCount" class="value">0</div><div id="sensorCount" class="delta">0 sensors</div></div>
+        <div class="metric"><div class="label">Alerts</div><div id="alertCount" class="value">0</div><div id="sampleTime" class="delta">waiting</div></div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Live History</h2>
+          <div class="panel-body">
+            <canvas id="historyCanvas" width="1200" height="300"></canvas>
+            <div class="delta" style="margin-top:8px">
+              <span class="tag" style="color:var(--cpu)">CPU</span>
+              <span class="tag" style="color:var(--mem)">Memory</span>
+              <span class="tag" style="color:var(--net)">RX</span>
+              <span class="tag" style="color:var(--io)">TX</span>
+            </div>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Host</h2>
+          <div id="hostKv" class="panel-body kv"></div>
+        </div>
+      </section>
+
+      <section class="grid3">
+        <div class="panel">
+          <h2>CPU And Pressure</h2>
+          <div id="cpuKv" class="panel-body kv"></div>
+        </div>
+        <div class="panel">
+          <h2>Memory And Files</h2>
+          <div id="memoryKv" class="panel-body kv"></div>
+        </div>
+        <div class="panel">
+          <h2>Sensors</h2>
+          <div class="panel-body scroll">
+            <table>
+              <thead><tr><th>Name</th><th>Kind</th><th>Value</th></tr></thead>
+              <tbody id="sensorRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Processes</h2>
+          <div class="panel-body scroll">
+            <table>
+              <thead><tr><th>PID</th><th>Name</th><th>CPU</th><th>RSS</th><th>IO</th><th>FD</th><th>State</th></tr></thead>
+              <tbody id="processRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Cgroups</h2>
+          <div class="panel-body scroll">
+            <table>
+              <thead><tr><th>Path</th><th>Procs</th><th>CPU</th><th>RSS</th></tr></thead>
+              <tbody id="cgroupRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid">
+        <div class="panel">
+          <h2>Filesystems</h2>
+          <div class="panel-body scroll">
+            <table>
+              <thead><tr><th>Mount</th><th>Type</th><th>Used</th><th>Available</th><th>Inodes</th></tr></thead>
+              <tbody id="fsRows"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Disk IO</h2>
+          <div class="panel-body scroll">
+            <table>
+              <thead><tr><th>Disk</th><th>Read</th><th>Write</th><th>IOPS</th><th>Util</th></tr></thead>
+              <tbody id="diskRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Alerts</h2>
+        <div id="alerts" class="panel-body"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const state = {
+      token: localStorage.getItem('sysdashd.token') || '',
+      snapshot: null,
+      history: [],
+      ws: null,
+      pollTimer: null
+    };
+
+    $('tokenInput').value = state.token;
+    $('saveTokenBtn').addEventListener('click', () => {
+      state.token = $('tokenInput').value.trim();
+      localStorage.setItem('sysdashd.token', state.token);
+      connectWs();
+      loadSnapshot();
+    });
+    $('refreshBtn').addEventListener('click', loadSnapshot);
+
+    function tokenParam() {
+      return state.token ? `token=${encodeURIComponent(state.token)}` : '';
+    }
+
+    function apiPath(path) {
+      const token = tokenParam();
+      if (!token) return path;
+      return path + (path.includes('?') ? '&' : '?') + token;
+    }
+
+    async function api(path) {
+      const res = await fetch(apiPath(path), {
+        headers: state.token ? { 'X-Sysdashd-Token': state.token } : {}
+      });
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      return res.json();
+    }
+
+    function setStatus(text, cls) {
+      const el = $('wsStatus');
+      el.textContent = text;
+      el.className = `status ${cls || ''}`;
+    }
+
+    function fmtPct(v) {
+      return `${Number(v || 0).toFixed(1)}%`;
+    }
+
+    function fmtBytes(v) {
+      const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+      let value = Number(v || 0);
+      let i = 0;
+      while (value >= 1024 && i < units.length - 1) {
+        value /= 1024;
+        i++;
+      }
+      return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function fmtRate(v) {
+      return `${fmtBytes(v)}/s`;
+    }
+
+    function fmtBits(v) {
+      const units = ['bit/s', 'Kbit/s', 'Mbit/s', 'Gbit/s'];
+      let value = Number(v || 0);
+      let i = 0;
+      while (value >= 1000 && i < units.length - 1) {
+        value /= 1000;
+        i++;
+      }
+      return `${value.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function kv(container, rows) {
+      container.innerHTML = rows.map(([k, v]) =>
+        `<div><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>`
+      ).join('');
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function pushHistory(snapshot) {
+      const overview = snapshot.overview || {};
+      state.history.push({
+        t: snapshot.time_ms || Date.now(),
+        cpu: overview.cpu_usage_pct || 0,
+        mem: overview.mem_used_pct || 0,
+        rx: overview.net_rx_bps || 0,
+        tx: overview.net_tx_bps || 0
+      });
+      if (state.history.length > 240) state.history.shift();
+    }
+
+    function drawHistory() {
+      const canvas = $('historyCanvas');
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#fbfcfb';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#d9e1da';
+      ctx.lineWidth = 1;
+      for (let i = 1; i < 5; i++) {
+        const y = (h * i) / 5;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+      const maxNet = Math.max(1, ...state.history.map(p => Math.max(p.rx, p.tx)));
+      drawLine(ctx, w, h, state.history.map(p => p.cpu), 100, getCss('--cpu'));
+      drawLine(ctx, w, h, state.history.map(p => p.mem), 100, getCss('--mem'));
+      drawLine(ctx, w, h, state.history.map(p => p.rx), maxNet, getCss('--net'));
+      drawLine(ctx, w, h, state.history.map(p => p.tx), maxNet, getCss('--io'));
+    }
+
+    function drawLine(ctx, w, h, values, max, color) {
+      if (values.length < 2) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      values.forEach((value, index) => {
+        const x = (index / (values.length - 1)) * w;
+        const y = h - Math.max(0, Math.min(1, value / max)) * (h - 12) - 6;
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function getCss(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function render(snapshot) {
+      state.snapshot = snapshot;
+      pushHistory(snapshot);
+      const overview = snapshot.overview || {};
+      const memory = snapshot.memory || {};
+      const mem = memory.mem_total_kb ? memory : (memory.memory || {});
+      const cpu = snapshot.cpu || {};
+      const load = cpu.load || {};
+      const disks = (snapshot.disks && snapshot.disks.disks) || [];
+      const fs = (snapshot.filesystems && snapshot.filesystems.filesystems) || [];
+      const procs = (snapshot.processes && snapshot.processes.processes) || [];
+      const cgroups = (snapshot.cgroups && snapshot.cgroups.cgroups) || [];
+      const sensors = (snapshot.sensors && snapshot.sensors.sensors) || [];
+      const pressure = (snapshot.pressure && snapshot.pressure.pressure) || [];
+      const alerts = snapshot.alerts || [];
+      const totalRead = disks.reduce((sum, d) => sum + (d.read_bps || 0), 0);
+      const totalWrite = disks.reduce((sum, d) => sum + (d.write_bps || 0), 0);
+      const threadCount = procs.reduce((sum, p) => sum + (p.threads || 0), 0);
+
+      $('cpuPct').textContent = fmtPct(overview.cpu_usage_pct);
+      $('loadInfo').textContent = `load ${Number(overview.load1 || load.load1 || 0).toFixed(2)}`;
+      $('memPct').textContent = fmtPct(overview.mem_used_pct);
+      $('memInfo').textContent = `${fmtBytes((mem.mem_used_kb || 0) * 1024)} / ${fmtBytes((mem.mem_total_kb || 0) * 1024)}`;
+      $('swapPct').textContent = fmtPct(overview.swap_used_pct);
+      $('swapInfo').textContent = `${fmtBytes((mem.swap_used_kb || 0) * 1024)} / ${fmtBytes((mem.swap_total_kb || 0) * 1024)}`;
+      $('diskRead').textContent = fmtRate(totalRead);
+      $('diskWrite').textContent = `write ${fmtRate(totalWrite)}`;
+      $('netRx').textContent = fmtBits(overview.net_rx_bps);
+      $('netTx').textContent = `tx ${fmtBits(overview.net_tx_bps)}`;
+      $('procCount').textContent = String(overview.process_count || procs.length);
+      $('threadCount').textContent = `${threadCount} threads`;
+      $('fsCount').textContent = String(fs.length);
+      $('sensorCount').textContent = `${sensors.length} sensors`;
+      $('alertCount').textContent = String(alerts.length);
+      $('sampleTime').textContent = snapshot.time_ms ? new Date(snapshot.time_ms).toLocaleTimeString() : 'waiting';
+
+      renderHost(snapshot);
+      renderCpu(cpu, pressure);
+      renderMemory(mem, snapshot);
+      renderSensors(sensors);
+      renderProcesses(procs);
+      renderCgroups(cgroups);
+      renderFilesystems(fs);
+      renderDisks(disks);
+      renderAlerts(alerts);
+      drawHistory();
+    }
+
+    function renderHost(snapshot) {
+      const host = snapshot.host || {};
+      kv($('hostKv'), [
+        ['Hostname', host.hostname || ''],
+        ['OS', host.os_pretty || ''],
+        ['Kernel', host.kernel || ''],
+        ['Machine', host.machine || ''],
+        ['Uptime', `${Math.floor((host.uptime_seconds || 0) / 3600)} h`],
+        ['Sample', `${snapshot.sample_ms || 0} ms`]
+      ]);
+    }
+
+    function renderCpu(cpu, pressure) {
+      const load = cpu.load || {};
+      const vm = cpu.vmstat || {};
+      const psi = Object.fromEntries(pressure.map(p => [p.name, p]));
+      kv($('cpuKv'), [
+        ['CPU Count', cpu.cpu_count || 0],
+        ['Usage', fmtPct(cpu.usage_pct)],
+        ['Load 1/5/15', `${Number(load.load1 || 0).toFixed(2)} / ${Number(load.load5 || 0).toFixed(2)} / ${Number(load.load15 || 0).toFixed(2)}`],
+        ['Runnable', `${load.runnable || 0} / ${load.total_threads || 0}`],
+        ['Context Switches', vm.ctxt || 0],
+        ['CPU PSI', psi.cpu && psi.cpu.available ? `${Number(psi.cpu.some.avg10 || 0).toFixed(2)}%` : 'unavailable'],
+        ['Memory PSI', psi.memory && psi.memory.available ? `${Number(psi.memory.some.avg10 || 0).toFixed(2)}%` : 'unavailable'],
+        ['IO PSI', psi.io && psi.io.available ? `${Number(psi.io.some.avg10 || 0).toFixed(2)}%` : 'unavailable']
+      ]);
+    }
+
+    function renderMemory(mem, snapshot) {
+      const fileNr = snapshot.file_nr || {};
+      kv($('memoryKv'), [
+        ['Mem Total', fmtBytes((mem.mem_total_kb || 0) * 1024)],
+        ['Mem Available', fmtBytes((mem.mem_available_kb || 0) * 1024)],
+        ['Cached', fmtBytes((mem.cached_kb || 0) * 1024)],
+        ['Dirty', fmtBytes((mem.dirty_kb || 0) * 1024)],
+        ['Swap Total', fmtBytes((mem.swap_total_kb || 0) * 1024)],
+        ['Swap Free', fmtBytes((mem.swap_free_kb || 0) * 1024)],
+        ['File Handles', fileNr.available ? `${fileNr.allocated} / ${fileNr.max}` : 'unavailable'],
+        ['Entropy', snapshot.entropy_available ? `${snapshot.entropy_available_bits} bits` : 'unavailable']
+      ]);
+    }
+
+    function renderSensors(sensors) {
+      $('sensorRows').innerHTML = sensors.length ? sensors.map(s =>
+        `<tr><td>${escapeHtml(s.name)}</td><td>${escapeHtml(s.kind)}</td><td>${Number(s.value || 0).toFixed(1)} ${escapeHtml(s.unit)}</td></tr>`
+      ).join('') : '<tr><td colspan="3" class="delta">unavailable</td></tr>';
+    }
+
+    function renderProcesses(procs) {
+      $('processRows').innerHTML = procs.map(p =>
+        `<tr><td class="mono">${p.pid}</td><td>${escapeHtml(p.comm || '')}<div class="delta mono">${escapeHtml(p.cmdline || '')}</div></td>` +
+        `<td>${fmtPct(p.cpu_pct)}</td><td>${fmtBytes(p.rss_bytes)}</td><td>${fmtRate(p.io_bps)}</td>` +
+        `<td>${p.fd_count || 0}</td><td><span class="tag">${escapeHtml(p.state || '?')}</span></td></tr>`
+      ).join('');
+    }
+
+    function renderCgroups(cgroups) {
+      $('cgroupRows').innerHTML = cgroups.map(c =>
+        `<tr><td class="mono">${escapeHtml(c.path)}</td><td>${c.processes || 0}</td><td>${fmtPct(c.cpu_pct)}</td><td>${fmtBytes(c.rss_bytes)}</td></tr>`
+      ).join('');
+    }
+
+    function renderFilesystems(fs) {
+      $('fsRows').innerHTML = fs.map(f => {
+        const cls = f.used_pct >= 90 ? 'bad' : f.used_pct >= 80 ? 'warn' : 'ok';
+        return `<tr><td>${escapeHtml(f.target)}<div class="delta mono">${escapeHtml(f.source)}</div></td>` +
+          `<td>${escapeHtml(f.fstype)}</td><td><span class="tag ${cls}">${fmtPct(f.used_pct)}</span></td>` +
+          `<td>${fmtBytes(f.available_bytes)}</td><td>${fmtPct(f.inode_used_pct)}</td></tr>`;
+      }).join('');
+    }
+
+    function renderDisks(disks) {
+      $('diskRows').innerHTML = disks.map(d =>
+        `<tr><td class="mono">${escapeHtml(d.name)}</td><td>${fmtRate(d.read_bps)}</td><td>${fmtRate(d.write_bps)}</td>` +
+        `<td>${Number(d.read_iops || 0).toFixed(1)} / ${Number(d.write_iops || 0).toFixed(1)}</td><td>${fmtPct(d.util_pct)}</td></tr>`
+      ).join('');
+    }
+
+    function renderAlerts(alerts) {
+      $('alerts').innerHTML = alerts.length ? alerts.map(a =>
+        `<div class="alert"><strong>${escapeHtml(a.type)}</strong> ${escapeHtml(a.resource || '')}: ${escapeHtml(a.message || '')}` +
+        `<div class="delta">value ${Number(a.value || 0).toFixed(2)}</div></div>`
+      ).join('') : '<span class="tag ok">clear</span>';
+    }
+
+    async function loadSnapshot() {
+      try {
+        const snapshot = await api('/api/snapshot');
+        render(snapshot);
+        setStatus('poll ok', 'ok');
+      } catch (err) {
+        setStatus('blocked', 'bad');
+        console.error(err);
+      }
+    }
+
+    function connectWs() {
+      if (state.ws) {
+        state.ws.close();
+        state.ws = null;
+      }
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const qs = tokenParam();
+      const url = `${proto}//${location.host}/ws/metrics${qs ? '?' + qs : ''}`;
+      try {
+        const ws = new WebSocket(url);
+        state.ws = ws;
+        setStatus('connecting', '');
+        ws.onopen = () => {
+          setStatus('live', 'ok');
+          ws.send(JSON.stringify({ event: 'hello' }));
+        };
+        ws.onmessage = (event) => {
+          const msg = JSON.parse(event.data);
+          if (msg.event === 'snapshot' && msg.snapshot) {
+            render(msg.snapshot);
+            setStatus('live', 'ok');
+          }
+        };
+        ws.onclose = () => {
+          setStatus('polling', '');
+          setTimeout(connectWs, 2500);
+        };
+        ws.onerror = () => setStatus('ws error', 'bad');
+      } catch (err) {
+        setStatus('polling', '');
+      }
+    }
+
+    connectWs();
+    loadSnapshot();
+    state.pollTimer = setInterval(loadSnapshot, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>smscodec</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f5f7fb;
+      --panel: #ffffff;
+      --ink: #182230;
+      --muted: #667085;
+      --line: #d8dee9;
+      --accent: #0f766e;
+      --accent2: #7c3aed;
+      --bad: #b42318;
+      --soft: #eef4ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+    }
+    aside {
+      background: #172033;
+      color: #f8fafc;
+      padding: 18px;
+      display: grid;
+      align-content: start;
+      gap: 14px;
+    }
+    h1, h2 { margin: 0; letter-spacing: 0; }
+    h1 { font-size: 24px; }
+    h2 { font-size: 16px; }
+    .muted { color: var(--muted); }
+    aside .muted { color: #aab6c8; }
+    label {
+      display: grid;
+      gap: 5px;
+      color: #dbe5f4;
+      font-size: 12px;
+    }
+    input, select, textarea, button {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 10px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    aside input, aside select, aside textarea {
+      background: #101827;
+      color: #f8fafc;
+      border-color: #3f4b63;
+    }
+    button {
+      cursor: pointer;
+      border-color: var(--accent);
+      background: var(--accent);
+      color: white;
+      font-weight: 700;
+    }
+    button.secondary {
+      background: #ffffff;
+      color: var(--accent);
+    }
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .tabs button {
+      background: #101827;
+      border-color: #3f4b63;
+      color: #dbe5f4;
+      font-weight: 600;
+    }
+    .tabs button.active {
+      background: #e6fffb;
+      color: #0f766e;
+      border-color: #5eead4;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    main {
+      padding: 18px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 14px;
+      min-width: 0;
+    }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .metric, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .metric b {
+      display: block;
+      margin-top: 2px;
+      font-size: 22px;
+      word-break: break-word;
+    }
+    .work {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, .85fr);
+      gap: 14px;
+      min-height: 0;
+    }
+    .panel { min-height: 0; overflow: auto; }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .pill {
+      display: inline-block;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 2px 8px;
+      margin: 0 4px 4px 0;
+      font-size: 12px;
+      background: var(--soft);
+    }
+    .error { color: var(--bad); }
+    @media (max-width: 900px) {
+      .shell, .metrics, .work { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div>
+        <h1>smscodec</h1>
+        <div class="muted">短信 PDU / GSM7 / UCS2 编解码工作台</div>
+      </div>
+      <div class="tabs">
+        <button data-mode="decode" class="active">解码</button>
+        <button data-mode="submit">编码</button>
+        <button data-mode="text">文本</button>
+      </div>
+
+      <section id="formDecode">
+        <label>PDU HEX
+          <textarea id="pduHex" spellcheck="false">07919761989900F0040B919761556321F600009190917173140005E8329BFD06</textarea>
+        </label>
+        <button id="decodeBtn">解码 PDU</button>
+      </section>
+
+      <section id="formSubmit" hidden>
+        <label>目标号码
+          <input id="to" value="+1234567890" spellcheck="false">
+        </label>
+        <label>SMSC 可选
+          <input id="smsc" placeholder="+8613800755500" spellcheck="false">
+        </label>
+        <label>短信内容
+          <textarea id="submitText">你好，libtools</textarea>
+        </label>
+        <div class="row">
+          <label>编码
+            <select id="submitAlphabet">
+              <option value="auto">auto</option>
+              <option value="gsm7">gsm7</option>
+              <option value="ucs2">ucs2</option>
+              <option value="8bit">8bit</option>
+            </select>
+          </label>
+          <label>状态报告
+            <select id="statusReport">
+              <option value="false">off</option>
+              <option value="true">on</option>
+            </select>
+          </label>
+        </div>
+        <button id="encodeBtn">编码 SUBMIT PDU</button>
+        <button id="atBtn" class="secondary">生成 AT+CMGS</button>
+      </section>
+
+      <section id="formText" hidden>
+        <label>文本
+          <textarea id="plainText">hello ^{}[]\~|€</textarea>
+        </label>
+        <label>编码
+          <select id="textAlphabet">
+            <option value="auto">auto</option>
+            <option value="gsm7">gsm7</option>
+            <option value="ucs2">ucs2</option>
+            <option value="8bit">8bit</option>
+          </select>
+        </label>
+        <button id="encodeTextBtn">编码文本</button>
+        <button id="segmentBtn" class="secondary">估算分段</button>
+      </section>
+      <div class="muted" id="status">ready</div>
+    </aside>
+
+    <main>
+      <section class="metrics">
+        <div class="metric"><span class="muted">编码</span><b id="mAlphabet">-</b></div>
+        <div class="metric"><span class="muted">单位</span><b id="mUnits">-</b></div>
+        <div class="metric"><span class="muted">分段</span><b id="mSegments">-</b></div>
+        <div class="metric"><span class="muted">TPDU 长度</span><b id="mTpdu">-</b></div>
+      </section>
+      <section class="work">
+        <div class="panel">
+          <h2>结构化结果</h2>
+          <pre id="result">{}</pre>
+        </div>
+        <div class="panel">
+          <h2>字段摘要</h2>
+          <div id="summary" class="muted">等待操作</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const el = id => document.getElementById(id);
+    const state = { mode: 'decode' };
+
+    function showMode(mode) {
+      state.mode = mode;
+      document.querySelectorAll('.tabs button').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+      el('formDecode').hidden = mode !== 'decode';
+      el('formSubmit').hidden = mode !== 'submit';
+      el('formText').hidden = mode !== 'text';
+    }
+
+    function setMetric(id, value) {
+      el(id).textContent = value === undefined || value === null || value === '' ? '-' : String(value);
+    }
+
+    function render(data) {
+      el('result').textContent = JSON.stringify(data, null, 2);
+      const msg = data.message || {};
+      setMetric('mAlphabet', data.alphabet || msg.alphabet);
+      setMetric('mUnits', data.units);
+      setMetric('mSegments', data.segments);
+      setMetric('mTpdu', data.tpdu_length);
+      const rows = [];
+      if (msg.type) rows.push(`<span class="pill">${msg.type}</span>`);
+      if (msg.sender) rows.push(`<span class="pill">From ${escapeHtml(msg.sender)}</span>`);
+      if (msg.recipient) rows.push(`<span class="pill">To ${escapeHtml(msg.recipient)}</span>`);
+      if (msg.timestamp) rows.push(`<span class="pill">${escapeHtml(msg.timestamp)}</span>`);
+      if (msg.text) rows.push(`<p>${escapeHtml(msg.text)}</p>`);
+      if (data.pdu_hex) rows.push(`<p><b>PDU</b><br><code>${escapeHtml(data.pdu_hex)}</code></p>`);
+      if (data.cmgs) rows.push(`<p><b>${escapeHtml(data.cmgf || 'AT')}</b><br>${escapeHtml(data.cmgs)}</p>`);
+      if (data.step1) rows.push(`<p><b>AT 流程</b><br>${escapeHtml(data.step1)}<br>${escapeHtml(data.step2)}<br><code>${escapeHtml(data.pdu_hex)}</code><br>${escapeHtml(data.terminator)}</p>`);
+      el('summary').innerHTML = rows.length ? rows.join('') : '<span class="muted">结果已生成</span>';
+    }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    async function post(path, body) {
+      el('status').textContent = 'running';
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { ok: false, raw: text }; }
+      if (!res.ok) {
+        el('status').innerHTML = `<span class="error">${escapeHtml(data.message || text || res.statusText)}</span>`;
+      } else {
+        el('status').textContent = 'ok';
+      }
+      render(data);
+    }
+
+    document.querySelectorAll('.tabs button').forEach(btn => btn.addEventListener('click', () => showMode(btn.dataset.mode)));
+    el('decodeBtn').onclick = () => post('/api/decode-pdu', { pdu_hex: el('pduHex').value });
+    el('encodeBtn').onclick = () => post('/api/encode-submit', {
+      to: el('to').value,
+      smsc: el('smsc').value,
+      text: el('submitText').value,
+      alphabet: el('submitAlphabet').value,
+      status_report: el('statusReport').value === 'true'
+    });
+    el('atBtn').onclick = () => post('/api/at-cmgs', {
+      to: el('to').value,
+      smsc: el('smsc').value,
+      text: el('submitText').value,
+      alphabet: el('submitAlphabet').value
+    });
+    el('encodeTextBtn').onclick = () => post('/api/encode-text', { text: el('plainText').value, alphabet: el('textAlphabet').value });
+    el('segmentBtn').onclick = () => post('/api/segment', { text: el('plainText').value, alphabet: el('textAlphabet').value });
+    fetch('/api/health').then(r => r.json()).then(h => { el('status').textContent = `${h.name} ${h.version}`; }).catch(() => {});
+  </script>
+</body>
+</html>

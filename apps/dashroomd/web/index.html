@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>dashroomd</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111315;
+      --panel: #191f22;
+      --line: #30383c;
+      --text: #edf2f1;
+      --muted: #94a19e;
+      --accent: #ffcc4d;
+      --cyan: #28d6c6;
+      --danger: #ff5f6d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    button, input { font: inherit; }
+    button {
+      min-height: 38px;
+      padding: 0 14px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #242b2f;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #161000;
+      font-weight: 800;
+    }
+    button.ready {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #180304;
+      font-weight: 800;
+    }
+    input {
+      min-height: 38px;
+      min-width: 0;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #0d1012;
+      color: var(--text);
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+    .topbar {
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 14px;
+      align-items: center;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #15191b;
+    }
+    .brand {
+      font-weight: 900;
+      white-space: nowrap;
+      letter-spacing: 0;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: minmax(110px, 170px) minmax(140px, 1fr) auto auto auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .status {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .layout {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 1fr 280px;
+    }
+    .stage {
+      position: relative;
+      display: grid;
+      place-items: center;
+      padding: 14px;
+      min-width: 0;
+    }
+    canvas {
+      width: min(100%, calc((100vh - 96px) * 960 / 600));
+      max-height: calc(100vh - 96px);
+      aspect-ratio: 960 / 600;
+      border: 1px solid #344146;
+      border-radius: 8px;
+      background: #07090a;
+      touch-action: none;
+    }
+    .touch {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 20px;
+      display: none;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .touch button {
+      min-height: 58px;
+      pointer-events: auto;
+      background: rgba(36, 43, 47, .84);
+      font-weight: 800;
+    }
+    .side {
+      overflow: auto;
+      padding: 14px;
+      border-left: 1px solid var(--line);
+      background: var(--panel);
+    }
+    .roomline {
+      display: grid;
+      gap: 5px;
+      margin-bottom: 14px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .roomline strong {
+      color: var(--text);
+      font-size: 16px;
+    }
+    .players {
+      display: grid;
+      gap: 8px;
+    }
+    .player {
+      display: grid;
+      grid-template-columns: 12px 1fr auto;
+      align-items: center;
+      gap: 8px;
+      min-height: 38px;
+      padding: 6px 0;
+      border-bottom: 1px solid #273033;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .bars {
+      display: grid;
+      gap: 3px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .bar {
+      height: 4px;
+      background: #2b3337;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .bar span {
+      display: block;
+      height: 100%;
+      background: var(--cyan);
+    }
+    .bar.hp span { background: var(--danger); }
+    .hint {
+      margin-top: 16px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    @media (max-width: 820px) {
+      .topbar { grid-template-columns: 1fr; }
+      .controls { grid-template-columns: 1fr 1fr; }
+      .status { text-align: left; }
+      .layout { grid-template-columns: 1fr; }
+      .side {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      canvas {
+        width: 100%;
+        max-height: none;
+      }
+      .touch { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">dashroomd</div>
+      <div class="controls">
+        <input id="name" maxlength="32" placeholder="昵称" value="Player">
+        <input id="join" placeholder="加入链接或 room:token">
+        <button id="create" class="primary">创建房间</button>
+        <button id="joinBtn">加入</button>
+        <button id="ready" class="ready">Ready</button>
+      </div>
+      <div id="status" class="status">未连接</div>
+    </header>
+    <main class="layout">
+      <section class="stage">
+        <canvas id="arena" width="960" height="600"></canvas>
+        <div class="touch">
+          <button id="shoot">射击</button>
+          <button id="dash">冲刺</button>
+        </div>
+      </section>
+      <aside class="side">
+        <div class="roomline">
+          <strong id="roomName">冲刺乱斗</strong>
+          <span id="roomMeta">创建或加入房间后开始</span>
+          <span id="invite"></span>
+        </div>
+        <div id="players" class="players"></div>
+        <div class="hint">
+          WASD/方向键移动，鼠标或触摸瞄准，空格/点击射击，Shift/双击冲刺。服务端负责所有碰撞、命中、拾取和计分。
+        </div>
+      </aside>
+    </main>
+  </div>
+  <script>
+  (() => {
+    const canvas = document.getElementById('arena');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const roomNameEl = document.getElementById('roomName');
+    const roomMetaEl = document.getElementById('roomMeta');
+    const inviteEl = document.getElementById('invite');
+    const playersEl = document.getElementById('players');
+    const nameEl = document.getElementById('name');
+    const joinEl = document.getElementById('join');
+    const createBtn = document.getElementById('create');
+    const joinBtn = document.getElementById('joinBtn');
+    const readyBtn = document.getElementById('ready');
+    const shootBtn = document.getElementById('shoot');
+    const dashBtn = document.getElementById('dash');
+
+    let roomId = localStorage.getItem('dash.room') || '';
+    let joinToken = localStorage.getItem('dash.join') || '';
+    let sessionToken = localStorage.getItem('dash.session') || '';
+    let room = null;
+    let ws = null;
+    let keys = new Set();
+    let pointer = { x: 480, y: 300, down: false };
+    let wantFire = false;
+    let wantDash = false;
+    let lastInput = '';
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function api(path, opts = {}) {
+      return fetch(path, Object.assign({
+        headers: { 'Content-Type': 'application/json' }
+      }, opts)).then(async res => {
+        const text = await res.text();
+        const data = text ? JSON.parse(text) : {};
+        if (!res.ok) throw new Error(data.message || data.error || res.statusText);
+        return data;
+      });
+    }
+
+    function saveSession(data) {
+      roomId = data.room_id || roomId;
+      joinToken = data.join_token || joinToken;
+      sessionToken = data.session_token || sessionToken;
+      localStorage.setItem('dash.room', roomId);
+      localStorage.setItem('dash.join', joinToken);
+      localStorage.setItem('dash.session', sessionToken);
+      if (joinToken) {
+        const url = new URL(location.href);
+        url.hash = `room=${roomId}&token=${joinToken}`;
+        inviteEl.textContent = url.toString();
+      }
+    }
+
+    function parseJoin(text) {
+      const value = text.trim();
+      if (!value) return null;
+      try {
+        const url = new URL(value, location.href);
+        const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+        return { room: hash.get('room') || '', token: hash.get('token') || '' };
+      } catch (_) {
+        const parts = value.split(':');
+        return { room: parts[0] || '', token: parts[1] || '' };
+      }
+    }
+
+    function connectWs() {
+      if (!roomId || !sessionToken) return;
+      if (ws) ws.close();
+      const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${scheme}://${location.host}/ws/rooms/${roomId}?token=${encodeURIComponent(sessionToken)}`);
+      ws.onopen = () => {
+        setStatus('已连接');
+        send({ event: 'hello' });
+        send({ event: 'set_name', name: nameEl.value || 'Player' });
+      };
+      ws.onclose = () => setStatus('连接断开');
+      ws.onerror = () => setStatus('连接错误');
+      ws.onmessage = ev => {
+        const msg = JSON.parse(ev.data);
+        if (msg.room) {
+          room = msg.room;
+          renderSide();
+        } else if (msg.event === 'error') {
+          setStatus(msg.message || '错误');
+        }
+      };
+    }
+
+    function send(obj) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(obj));
+      }
+    }
+
+    function createRoom() {
+      api('/api/rooms', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Dash Room' })
+      }).then(data => {
+        saveSession(data);
+        room = data.room;
+        renderSide();
+        connectWs();
+      }).catch(err => setStatus(err.message));
+    }
+
+    function joinRoom() {
+      const parsed = parseJoin(joinEl.value);
+      if (!parsed || !parsed.room || !parsed.token) {
+        setStatus('加入信息无效');
+        return;
+      }
+      api(`/api/rooms/${encodeURIComponent(parsed.room)}/join`, {
+        method: 'POST',
+        body: JSON.stringify({ join_token: parsed.token, name: nameEl.value || 'Player' })
+      }).then(data => {
+        joinToken = parsed.token;
+        saveSession(data);
+        room = data.room;
+        renderSide();
+        connectWs();
+      }).catch(err => setStatus(err.message));
+    }
+
+    function viewerPlayer() {
+      if (!room) return null;
+      return room.players.find(p => p.id === room.viewer_player_id) || null;
+    }
+
+    function pointerToArena(ev) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = (ev.clientX - rect.left) * canvas.width / rect.width;
+      pointer.y = (ev.clientY - rect.top) * canvas.height / rect.height;
+    }
+
+    function currentInput() {
+      let mx = 0;
+      let my = 0;
+      if (keys.has('ArrowLeft') || keys.has('a') || keys.has('A')) mx -= 1;
+      if (keys.has('ArrowRight') || keys.has('d') || keys.has('D')) mx += 1;
+      if (keys.has('ArrowUp') || keys.has('w') || keys.has('W')) my -= 1;
+      if (keys.has('ArrowDown') || keys.has('s') || keys.has('S')) my += 1;
+      const me = viewerPlayer();
+      let aim = 0;
+      if (me) {
+        aim = Math.atan2(pointer.y - me.y, pointer.x - me.x);
+      }
+      const payload = {
+        event: 'input',
+        move_x: Math.round(mx * 1000),
+        move_y: Math.round(my * 1000),
+        aim_mrad: Math.round(aim * 1000),
+        fire: wantFire || pointer.down || keys.has(' '),
+        dash: wantDash || keys.has('Shift')
+      };
+      wantFire = false;
+      wantDash = false;
+      return payload;
+    }
+
+    function pumpInput() {
+      const payload = currentInput();
+      const encoded = JSON.stringify(payload);
+      if (encoded !== lastInput || payload.fire || payload.dash) {
+        lastInput = encoded;
+        send(payload);
+      }
+    }
+
+    function renderSide() {
+      if (!room) return;
+      roomNameEl.textContent = room.name || 'Dash Room';
+      roomMetaEl.textContent = `${room.state} · round ${room.round || 0} · ${room.players.length} players · ${room.spectators || 0} spectators`;
+      playersEl.innerHTML = '';
+      room.players.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'player';
+        row.innerHTML = `
+          <span class="swatch" style="background:${p.color}"></span>
+          <span>
+            <strong>${escapeHtml(p.name)}</strong>
+            <div class="bars">
+              <div class="bar hp"><span style="width:${Math.max(0, Math.min(100, p.hp))}%"></span></div>
+              <div class="bar"><span style="width:${Math.max(0, Math.min(100, p.energy))}%"></span></div>
+            </div>
+          </span>
+          <strong>${p.score}</strong>`;
+        playersEl.appendChild(row);
+      });
+    }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function drawGrid() {
+      ctx.strokeStyle = '#172024';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= canvas.width; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += 48) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+    }
+
+    function draw() {
+      ctx.fillStyle = '#07090a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawGrid();
+      if (room) {
+        (room.pickups || []).forEach(p => {
+          ctx.beginPath();
+          ctx.fillStyle = p.type === 'health' ? '#ff5f6d' : p.type === 'energy' ? '#28d6c6' : '#ffcc4d';
+          ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        (room.projectiles || []).forEach(p => {
+          ctx.beginPath();
+          ctx.fillStyle = '#fff4b0';
+          ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        room.players.forEach(p => {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.aim || 0);
+          ctx.fillStyle = p.alive ? p.color : '#394246';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#071011';
+          ctx.fillRect(6, -3, 16, 6);
+          ctx.restore();
+          ctx.fillStyle = '#edf2f1';
+          ctx.textAlign = 'center';
+          ctx.font = '12px system-ui';
+          ctx.fillText(p.name, p.x, p.y - 22);
+        });
+        if (room.state !== 'playing') {
+          ctx.fillStyle = 'rgba(0, 0, 0, .42)';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#edf2f1';
+          ctx.textAlign = 'center';
+          ctx.font = '800 28px system-ui';
+          const text = room.state === 'lobby' ? '等待玩家 Ready' :
+                       room.state === 'round_over' ? '本轮结束，Ready 开始下一轮' :
+                       room.state === 'finished' ? `游戏结束：${room.game_winner}` : room.state;
+          ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+        }
+      } else {
+        ctx.fillStyle = '#94a19e';
+        ctx.textAlign = 'center';
+        ctx.font = '800 24px system-ui';
+        ctx.fillText('创建或加入一个房间', canvas.width / 2, canvas.height / 2);
+      }
+      requestAnimationFrame(draw);
+    }
+
+    createBtn.addEventListener('click', createRoom);
+    joinBtn.addEventListener('click', joinRoom);
+    readyBtn.addEventListener('click', () => send({ event: 'ready', ready: true }));
+    nameEl.addEventListener('change', () => send({ event: 'set_name', name: nameEl.value || 'Player' }));
+    window.addEventListener('keydown', ev => { keys.add(ev.key); if (ev.key === ' ') wantFire = true; });
+    window.addEventListener('keyup', ev => { keys.delete(ev.key); });
+    canvas.addEventListener('pointermove', pointerToArena);
+    canvas.addEventListener('pointerdown', ev => { pointerToArena(ev); pointer.down = true; wantFire = true; canvas.setPointerCapture(ev.pointerId); });
+    canvas.addEventListener('pointerup', ev => { pointerToArena(ev); pointer.down = false; });
+    canvas.addEventListener('dblclick', () => { wantDash = true; });
+    shootBtn.addEventListener('pointerdown', ev => { ev.preventDefault(); wantFire = true; });
+    dashBtn.addEventListener('pointerdown', ev => { ev.preventDefault(); wantDash = true; });
+
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    if (hash.get('room') && hash.get('token')) {
+      joinEl.value = `${hash.get('room')}:${hash.get('token')}`;
+    } else if (roomId && joinToken) {
+      joinEl.value = `${roomId}:${joinToken}`;
+    }
+    if (roomId && sessionToken) connectWs();
+    setInterval(pumpInput, 50);
+    draw();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>adfilterd</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f5f7f9;
+      --panel: #ffffff;
+      --text: #172026;
+      --muted: #60717c;
+      --line: #d8e0e6;
+      --accent: #167766;
+      --danger: #b12d38;
+      --warn: #a06000;
+      --ok: #207044;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11171b;
+        --panel: #182127;
+        --text: #e8eef2;
+        --muted: #9aacb7;
+        --line: #2b3941;
+        --accent: #54c3ad;
+        --danger: #ff6b78;
+        --warn: #e7a94f;
+        --ok: #75d69b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 3;
+    }
+    h1, h2 { margin: 0; }
+    h1 { font-size: 20px; }
+    h2 { font-size: 15px; }
+    main {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      gap: 18px;
+      padding: 18px;
+    }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+    }
+    .stack { display: grid; gap: 14px; align-content: start; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px;
+      min-height: 70px;
+    }
+    .metric strong {
+      display: block;
+      font-size: 24px;
+      line-height: 1.1;
+      margin-top: 5px;
+    }
+    .muted { color: var(--muted); }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 99px;
+      background: var(--warn);
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.bad { background: var(--danger); }
+    form {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    input, button {
+      min-height: 36px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: var(--bg);
+      color: var(--text);
+      font: inherit;
+    }
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      color: white;
+      border-color: var(--accent);
+      font-weight: 650;
+    }
+    button.secondary {
+      color: var(--text);
+      background: transparent;
+      border-color: var(--line);
+    }
+    .row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .row > input { flex: 1; min-width: 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      table-layout: fixed;
+    }
+    th, td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-size: 12px; font-weight: 600; }
+    .decision-block { color: var(--danger); font-weight: 700; }
+    .decision-forward { color: var(--ok); font-weight: 700; }
+    .decision-cache { color: var(--accent); font-weight: 700; }
+    .decision-error { color: var(--warn); font-weight: 700; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+    }
+    @media (max-width: 860px) {
+      main { grid-template-columns: 1fr; padding: 12px; }
+      header { position: static; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>adfilterd</h1>
+      <div class="muted">DNS sinkhole gateway filter</div>
+    </div>
+    <div class="status"><span id="ws-dot" class="dot"></span><span id="ws-text">connecting</span></div>
+  </header>
+
+  <main>
+    <div class="stack">
+      <section>
+        <h2>Overview</h2>
+        <div class="metrics">
+          <div class="metric"><span class="muted">Queries</span><strong id="m-queries">0</strong></div>
+          <div class="metric"><span class="muted">Blocked</span><strong id="m-blocked">0</strong></div>
+          <div class="metric"><span class="muted">Forwarded</span><strong id="m-forwarded">0</strong></div>
+          <div class="metric"><span class="muted">Rules</span><strong id="m-rules">0</strong></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Rule Test</h2>
+        <form id="test-form">
+          <div class="row">
+            <input id="test-domain" placeholder="ads.example.com" autocomplete="off">
+            <button>Test</button>
+          </div>
+          <div id="test-result" class="muted"></div>
+        </form>
+      </section>
+
+      <section>
+        <h2>Add Rule</h2>
+        <form id="rule-form">
+          <input id="rule-input" placeholder="||ads.example.com^ 或 0.0.0.0 ads.example.com">
+          <button>Add</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Blocklists</h2>
+        <form id="list-form">
+          <input id="list-name" placeholder="name" value="custom">
+          <input id="list-url" placeholder="http://host/list.txt">
+          <button>Add List</button>
+        </form>
+        <button class="secondary" id="update-lists">Update Lists</button>
+        <div id="lists" class="muted"></div>
+      </section>
+
+      <section>
+        <h2>Router</h2>
+        <button class="secondary" id="flush-cache">Flush Cache</button>
+        <div id="router" class="muted"></div>
+      </section>
+    </div>
+
+    <section>
+      <h2>Live Query Log</h2>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 140px">Client</th>
+            <th>Domain</th>
+            <th style="width: 90px">Type</th>
+            <th style="width: 110px">Decision</th>
+            <th style="width: 160px">Rule</th>
+          </tr>
+        </thead>
+        <tbody id="log"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const token = new URLSearchParams(location.search).get('token') || localStorage.getItem('adfilterdToken') || '';
+    if (token) localStorage.setItem('adfilterdToken', token);
+
+    function api(path, options = {}) {
+      const headers = Object.assign({}, options.headers || {});
+      if (token) headers['X-Adfilterd-Token'] = token;
+      if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      return fetch(path, Object.assign({}, options, { headers })).then((r) => {
+        if (!r.ok) throw new Error(r.status + ' ' + r.statusText);
+        return r.json();
+      });
+    }
+
+    function fmt(n) {
+      return Number(n || 0).toLocaleString();
+    }
+
+    function render(snapshot) {
+      const stats = snapshot.stats || {};
+      const rules = stats.rules || {};
+      $('m-queries').textContent = fmt(stats.queries);
+      $('m-blocked').textContent = fmt(stats.blocked);
+      $('m-forwarded').textContent = fmt(stats.forwarded);
+      $('m-rules').textContent = fmt(rules.total);
+
+      const lists = ((snapshot.lists || {}).lists || []);
+      $('lists').innerHTML = lists.length ? lists.map((l) =>
+        `<div><code>${escapeHtml(l.name)}</code> ${escapeHtml(l.status)} · ${fmt(l.rules_after)} rules</div>`
+      ).join('') : 'No lists configured';
+
+      const rows = (((snapshot.query_log || {}).queries) || []).slice(0, 80);
+      $('log').innerHTML = rows.map((q) => {
+        const cls = 'decision-' + escapeHtml(q.decision || '');
+        return `<tr>
+          <td title="${escapeHtml(q.client || '')}">${escapeHtml(q.client || '')}</td>
+          <td title="${escapeHtml(q.domain || '')}">${escapeHtml(q.domain || '')}</td>
+          <td>${escapeHtml(q.qtype || '')}</td>
+          <td class="${cls}">${escapeHtml(q.decision || '')}</td>
+          <td title="${escapeHtml(q.rule || '')}">${escapeHtml(q.rule || '')}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function load() {
+      api('/api/status').then(render).catch((err) => setStatus(false, err.message));
+      api('/api/router/status').then((r) => $('router').textContent = r.status_command || '').catch(() => {});
+    }
+
+    function setStatus(ok, text) {
+      $('ws-dot').className = 'dot ' + (ok ? 'ok' : 'bad');
+      $('ws-text').textContent = text;
+    }
+
+    function connectWs() {
+      const qs = token ? '?token=' + encodeURIComponent(token) : '';
+      const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/events' + qs);
+      ws.onopen = () => { setStatus(true, 'live'); ws.send(JSON.stringify({ event: 'hello' })); };
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.event === 'snapshot') render(msg.snapshot);
+        } catch (_) {}
+      };
+      ws.onclose = () => { setStatus(false, 'reconnecting'); setTimeout(connectWs, 1500); };
+      ws.onerror = () => setStatus(false, 'error');
+    }
+
+    $('test-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      api('/api/test', { method: 'POST', body: JSON.stringify({ domain: $('test-domain').value }) })
+        .then((r) => $('test-result').innerHTML = `<strong>${escapeHtml(r.decision)}</strong> ${escapeHtml(r.rule || '')}`)
+        .catch((err) => $('test-result').textContent = err.message);
+    });
+    $('rule-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      api('/api/rules', { method: 'POST', body: JSON.stringify({ rule: $('rule-input').value, source: 'web' }) })
+        .then(load).catch((err) => alert(err.message));
+    });
+    $('list-form').addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      api('/api/lists', { method: 'POST', body: JSON.stringify({ name: $('list-name').value, url: $('list-url').value, enabled: true }) })
+        .then(load).catch((err) => alert(err.message));
+    });
+    $('update-lists').addEventListener('click', () => api('/api/lists/update', { method: 'POST' }).then(load).catch((err) => alert(err.message)));
+    $('flush-cache').addEventListener('click', () => api('/api/cache/flush', { method: 'POST' }).then(load).catch((err) => alert(err.message)));
+
+    load();
+    connectWs();
+  </script>
+</body>
+</html>

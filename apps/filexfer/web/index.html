@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>filexfer</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --panel: #fff;
+      --line: #cbd3df;
+      --ink: #17212f;
+      --muted: #647184;
+      --accent: #126a64;
+      --danger: #a33b24;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); }
+    button, input { font: inherit; }
+    button {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      padding: 7px 10px;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { color: var(--danger); }
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 9px;
+      background: #fff;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      padding: 16px;
+    }
+    main {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      min-width: 0;
+      min-height: 100vh;
+    }
+    h1 { margin: 0 0 14px; font-size: 22px; letter-spacing: 0; }
+    h2 { margin: 18px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+    label { display: block; margin: 9px 0 4px; font-size: 13px; color: var(--muted); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 16px;
+    }
+    .status { color: var(--muted); font-size: 13px; margin-top: 3px; }
+    .files { min-height: 0; overflow: auto; padding: 10px 16px; }
+    table { width: 100%; border-collapse: collapse; background: #fff; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; font-size: 14px; }
+    th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+    td.path { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .footer {
+      background: var(--panel);
+      border-top: 1px solid var(--line);
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+    }
+    progress { width: 100%; height: 14px; }
+    @media (max-width: 760px) {
+      .app { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid var(--line); }
+      main { min-height: 70vh; }
+      .footer { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <h1>filexfer</h1>
+      <label for="token">Token</label>
+      <input id="token" autocomplete="off">
+      <label for="path">Path</label>
+      <input id="path" value=".">
+      <div class="actions">
+        <button id="refresh" class="primary">Refresh</button>
+        <button id="up">Up</button>
+      </div>
+      <h2>Upload</h2>
+      <input id="file" type="file">
+      <label for="remote">Remote path</label>
+      <input id="remote" placeholder="inbox/file.bin">
+      <div class="actions">
+        <button id="upload" class="primary">Upload</button>
+      </div>
+      <h2>Transfers</h2>
+      <div class="actions">
+        <button id="transfers">Refresh</button>
+      </div>
+      <pre id="transferText" class="status"></pre>
+    </aside>
+    <main>
+      <div class="topbar">
+        <div>
+          <strong id="title">Files</strong>
+          <div id="status" class="status">Idle</div>
+        </div>
+        <button id="health">Health</button>
+      </div>
+      <div class="files">
+        <table>
+          <thead><tr><th>Name</th><th>Size</th><th>Type</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="footer">
+        <progress id="progress" value="0" max="1"></progress>
+        <span id="progressText" class="status"></span>
+      </div>
+    </main>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    function token() { return $('token').value.trim(); }
+    function headers(extra = {}) { return Object.assign({ 'X-Filexfer-Token': token() }, extra); }
+    function api(path, opts = {}) {
+      opts.headers = Object.assign(headers(), opts.headers || {});
+      return fetch(path, opts).then((r) => r.ok ? r.json() : r.json().then((e) => Promise.reject(e)));
+    }
+    async function sha256(file) {
+      const data = await file.arrayBuffer();
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    function setStatus(text) { $('status').textContent = text; }
+    function fmtSize(n) {
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KiB`;
+      return `${(n / 1024 / 1024).toFixed(1)} MiB`;
+    }
+    async function refresh() {
+      const p = $('path').value || '.';
+      const data = await api(`/api/files?path=${encodeURIComponent(p)}`);
+      $('rows').innerHTML = '';
+      (data.files || []).forEach((f) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td class="path">${f.name}</td><td>${f.dir ? '' : fmtSize(f.size)}</td><td>${f.dir ? 'dir' : 'file'}</td><td></td>`;
+        const btn = document.createElement('button');
+        btn.textContent = f.dir ? 'Open' : 'Download';
+        btn.onclick = () => {
+          if (f.dir) {
+            $('path').value = f.path;
+            refresh().catch((e) => setStatus(e.error || 'refresh failed'));
+          } else {
+            location.href = `/download/${encodeURIComponent(f.path)}?token=${encodeURIComponent(token())}`;
+          }
+        };
+        tr.lastChild.appendChild(btn);
+        $('rows').appendChild(tr);
+      });
+      setStatus(`${(data.files || []).length} item(s)`);
+    }
+    async function upload() {
+      const file = $('file').files[0];
+      if (!file) return;
+      const remote = $('remote').value || file.name;
+      const digest = await sha256(file);
+      const created = await api('/api/uploads', {
+        method: 'POST',
+        headers: Object.assign(headers(), { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ path: remote, size: file.size, sha256: digest })
+      });
+      const chunk = created.chunk_size || (256 * 1024);
+      let offset = created.offset || 0;
+      while (offset < file.size) {
+        const part = file.slice(offset, Math.min(file.size, offset + chunk));
+        const buf = await part.arrayBuffer();
+        const r = await fetch(`/api/uploads/${created.upload_id}`, {
+          method: 'PATCH',
+          headers: headers({ 'Upload-Offset': String(offset), 'Content-Length': String(buf.byteLength) }),
+          body: buf
+        });
+        if (!r.ok) throw new Error('upload failed');
+        offset = Number(r.headers.get('Upload-Offset') || (offset + buf.byteLength));
+        $('progress').value = offset / file.size;
+        $('progressText').textContent = `${fmtSize(offset)} / ${fmtSize(file.size)}`;
+      }
+      await api(`/api/uploads/${created.upload_id}/commit`, { method: 'POST' });
+      setStatus('Upload committed');
+      await refresh();
+    }
+    $('refresh').onclick = () => refresh().catch((e) => setStatus(e.error || 'refresh failed'));
+    $('up').onclick = () => {
+      const parts = ($('path').value || '.').split('/').filter(Boolean);
+      parts.pop();
+      $('path').value = parts.join('/') || '.';
+      refresh().catch((e) => setStatus(e.error || 'refresh failed'));
+    };
+    $('upload').onclick = () => upload().catch((e) => setStatus(e.message || 'upload failed'));
+    $('health').onclick = () => fetch('/api/health').then((r) => r.json()).then((j) => setStatus(`${j.name} ${j.version}`));
+    $('transfers').onclick = () => api('/api/transfers').then((j) => { $('transferText').textContent = JSON.stringify(j, null, 2); });
+  </script>
+</body>
+</html>

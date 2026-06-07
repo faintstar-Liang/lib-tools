@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>netprobe</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --line: #d9dee7;
+      --text: #1b2430;
+      --muted: #657184;
+      --accent: #0f8b8d;
+      --accent2: #b12a5b;
+      --warn: #b66a00;
+      --ok: #1c7c54;
+      --bad: #b42318;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+    }
+    aside {
+      background: #202936;
+      color: #f8fafc;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      letter-spacing: 0;
+    }
+    .muted { color: var(--muted); }
+    aside .muted { color: #a7b1c2; }
+    label {
+      display: grid;
+      gap: 5px;
+      color: #dce3ee;
+      font-size: 12px;
+    }
+    input, select, textarea, button {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px 10px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+    }
+    textarea {
+      min-height: 128px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    aside input, aside select, aside textarea {
+      border-color: #465469;
+      background: #151c27;
+      color: #f8fafc;
+    }
+    button {
+      cursor: pointer;
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 700;
+    }
+    button.secondary {
+      background: #fff;
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    main {
+      padding: 18px;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 14px;
+      min-width: 0;
+    }
+    .top {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .metric, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .metric b {
+      display: block;
+      font-size: 22px;
+      margin-top: 2px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr);
+      gap: 14px;
+      min-height: 0;
+    }
+    .panel {
+      min-height: 0;
+      overflow: auto;
+    }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+    }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    table { width: 100%; border-collapse: collapse; }
+    th, td {
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      padding: 8px 6px;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-size: 12px; }
+    .pill {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .done { color: var(--ok); border-color: #9bd3b8; }
+    .error { color: var(--bad); border-color: #e5aaa5; }
+    .unavailable { color: var(--warn); border-color: #edc37f; }
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .top, .grid { grid-template-columns: 1fr; }
+      aside { min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <div>
+        <h1>netprobe</h1>
+        <div class="muted">CLI + Web 网络探测工具盒</div>
+      </div>
+      <label>类型
+        <select id="type">
+          <option value="ping">Ping</option>
+          <option value="tcp">TCP</option>
+          <option value="udp">UDP</option>
+          <option value="dns">DNS</option>
+          <option value="http">HTTP</option>
+          <option value="tls">TLS</option>
+          <option value="trace">Traceroute</option>
+          <option value="scan">Scan</option>
+          <option value="rdns">RDNS</option>
+          <option value="whois">WHOIS</option>
+          <option value="pmtu">PMTU</option>
+        </select>
+      </label>
+      <label>目标
+        <input id="target" value="example.com" spellcheck="false">
+      </label>
+      <div class="row">
+        <label>端口/默认
+          <input id="port" value="80" inputmode="numeric">
+        </label>
+        <label>超时 ms
+          <input id="timeout" value="3000" inputmode="numeric">
+        </label>
+      </div>
+      <label>选项 JSON
+        <textarea id="options">{"method":"tcp","count":3}</textarea>
+      </label>
+      <button id="run">运行探测</button>
+      <button class="secondary" id="copy">复制 CLI</button>
+      <div class="muted" id="wsState">WebSocket: connecting</div>
+    </aside>
+    <main>
+      <section class="top">
+        <div class="metric"><span class="muted">服务</span><b id="service">-</b></div>
+        <div class="metric"><span class="muted">历史任务</span><b id="historyCount">0</b></div>
+        <div class="metric"><span class="muted">最近状态</span><b id="lastStatus">-</b></div>
+        <div class="metric"><span class="muted">耗时</span><b id="lastTime">-</b></div>
+      </section>
+      <section class="grid">
+        <div class="panel">
+          <h2>结果</h2>
+          <pre id="result">{}</pre>
+        </div>
+        <div class="panel">
+          <h2>历史</h2>
+          <table>
+            <thead><tr><th>类型</th><th>目标</th><th>状态</th></tr></thead>
+            <tbody id="history"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>
+    const el = id => document.getElementById(id);
+    const state = { ws: null, last: null };
+
+    function tokenParam() {
+      const p = new URLSearchParams(location.search);
+      const token = p.get('token') || localStorage.getItem('netprobe.token') || '';
+      return token ? `?token=${encodeURIComponent(token)}` : '';
+    }
+
+    function optionsObject() {
+      let text = el('options').value.trim();
+      let obj = text ? JSON.parse(text) : {};
+      const port = Number(el('port').value || 0);
+      const timeout = Number(el('timeout').value || 0);
+      if (port > 0 && obj.port === undefined) obj.port = port;
+      if (timeout > 0 && obj.timeout_ms === undefined) obj.timeout_ms = timeout;
+      return obj;
+    }
+
+    function renderProbe(probe) {
+      state.last = probe;
+      el('result').textContent = JSON.stringify(probe, null, 2);
+      el('lastStatus').textContent = probe.status || '-';
+      el('lastStatus').className = probe.status || '';
+      const a = Number(probe.started_ms || 0);
+      const b = Number(probe.finished_ms || 0);
+      el('lastTime').textContent = b && a ? `${Math.max(0, b - a)} ms` : '-';
+    }
+
+    async function refreshHealth() {
+      const r = await fetch('/api/health');
+      const h = await r.json();
+      el('service').textContent = `${h.name} ${h.version}`;
+      el('historyCount').textContent = h.history_count || 0;
+    }
+
+    async function refreshHistory() {
+      const r = await fetch('/api/probes' + tokenParam());
+      if (!r.ok) return;
+      const h = await r.json();
+      const rows = (h.probes || []).slice().reverse().map(p => (
+        `<tr data-id="${p.id}"><td>${p.type}</td><td>${p.target}</td><td><span class="pill ${p.status}">${p.status}</span></td></tr>`
+      )).join('');
+      el('history').innerHTML = rows || '<tr><td colspan="3" class="muted">暂无任务</td></tr>';
+      [...el('history').querySelectorAll('tr[data-id]')].forEach(row => {
+        row.onclick = async () => {
+          const r2 = await fetch('/api/probes/' + row.dataset.id + tokenParam());
+          if (r2.ok) renderProbe(await r2.json());
+        };
+      });
+    }
+
+    async function runProbe() {
+      const body = {
+        type: el('type').value,
+        target: el('target').value.trim(),
+        options: optionsObject()
+      };
+      renderProbe({ status: 'running', type: body.type, target: body.target, result: {} });
+      if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.send(JSON.stringify({ event: 'start_probe', ...body }));
+        return;
+      }
+      const r = await fetch('/api/probes' + tokenParam(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      renderProbe(await r.json());
+      await refreshHealth();
+      await refreshHistory();
+    }
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}/ws/probes${tokenParam()}`);
+      state.ws = ws;
+      ws.onopen = () => {
+        el('wsState').textContent = 'WebSocket: connected';
+        ws.send(JSON.stringify({ event: 'hello' }));
+      };
+      ws.onmessage = async ev => {
+        const msg = JSON.parse(ev.data);
+        if (msg.probe) {
+          renderProbe(msg.probe);
+          await refreshHealth();
+          await refreshHistory();
+        }
+      };
+      ws.onclose = () => {
+        el('wsState').textContent = 'WebSocket: disconnected';
+        setTimeout(connectWs, 1500);
+      };
+      ws.onerror = () => {
+        el('wsState').textContent = 'WebSocket: error';
+      };
+    }
+
+    function copyCli() {
+      const type = el('type').value;
+      const target = el('target').value.trim();
+      const opt = optionsObject();
+      const parts = ['netprobe', type, JSON.stringify(target)];
+      if (opt.method) parts.push('--method', opt.method);
+      if (opt.type) parts.push('--type', opt.type);
+      if (opt.port) parts.push('--port', String(opt.port));
+      if (opt.ports) parts.push('--ports', opt.ports);
+      if (opt.timeout_ms) parts.push('--timeout', String(opt.timeout_ms));
+      parts.push('--json');
+      navigator.clipboard?.writeText(parts.join(' '));
+    }
+
+    el('run').onclick = () => runProbe().catch(err => {
+      renderProbe({ status: 'error', error_message: String(err), result: {} });
+    });
+    el('copy').onclick = copyCli;
+    refreshHealth().catch(() => {});
+    refreshHistory().catch(() => {});
+    connectWs();
+  </script>
+</body>
+</html>

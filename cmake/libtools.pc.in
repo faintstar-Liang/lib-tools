@@ -1,0 +1,11 @@
+prefix=${pcfiledir}/@LT_PC_PREFIX_FROM_PCFILEDIR@
+exec_prefix=${prefix}
+libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: libtools
+Description: Small C daemon toolbox for embedded Linux
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -ltools
+Libs.private: @LT_PC_PRIVATE_LIBS@
+Cflags: -I${includedir}
