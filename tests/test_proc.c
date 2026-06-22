@@ -6,6 +6,7 @@
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "check failed line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
+#ifdef __linux__
 int main(void)
 {
     static const char stat_text[] =
@@ -73,3 +74,11 @@ int main(void)
     CHECK(lt_proc_read_pid(0, &proc) == -EINVAL);
     return 0;
 }
+#else
+/* Linux /proc, netlink, and nft ABIs are unavailable off Linux; the
+ * collector APIs return -ENOTSUP. Skip the fixture tests (77 = CTest SKIP). */
+int main(void)
+{
+    return 77;
+}
+#endif

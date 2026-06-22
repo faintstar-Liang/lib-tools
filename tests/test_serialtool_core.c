@@ -3,10 +3,13 @@
 #include <tools/base64.h>
 #include <tools/buf.h>
 
-#include <pty.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+
+#ifdef __linux__
+#include <pty.h>
+#endif
 
 #define CHECK(expr) do { if (!(expr)) return 1; } while (0)
 
@@ -48,6 +51,7 @@ static int test_core(void)
     return 0;
 }
 
+#ifdef __linux__
 static int test_openpty_session(void)
 {
     int master = -1;
@@ -73,10 +77,13 @@ static int test_openpty_session(void)
     close(master);
     return 0;
 }
+#endif
 
 int main(void)
 {
     CHECK(test_core() == 0);
+#ifdef __linux__
     CHECK(test_openpty_session() == 0);
+#endif
     return 0;
 }

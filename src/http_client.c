@@ -1,5 +1,6 @@
 #include <tools/http_client.h>
 
+#include <tools/compat.h>
 #include <tools/time.h>
 
 #include <errno.h>
@@ -152,7 +153,7 @@ static int lt_http_client_connect(const lt_http_url_t *url, uint32_t timeout_ms,
         return -EADDRNOTAVAIL;
     }
     for (it = res; it != NULL; it = it->ai_next) {
-        int fd = socket(it->ai_family, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, it->ai_protocol);
+        int fd = lt_socket_nonblock(it->ai_family, SOCK_STREAM, it->ai_protocol);
         int err = 0;
         socklen_t err_len = sizeof(err);
         int64_t conn_start;
@@ -233,7 +234,10 @@ static const char *lt_http_client_body_start(const char *data, size_t len, size_
 #ifdef NETPROBE_ENABLE_OPENSSL
 static int lt_http_client_https_request(const char *method, const char *url,
                                         const lt_http_url_t *parsed,
+                                        const void *body, size_t body_len,
+                                        const char *content_type,
                                         uint32_t timeout_ms, size_t body_limit,
+                                        lt_buf_t *out_body,
                                         lt_http_client_result_t *out)
 {
     SSL_CTX *ctx = NULL;
@@ -243,24 +247,46 @@ static int lt_http_client_https_request(const char *method, const char *url,
     char request[2048];
     size_t request_len;
     size_t request_off = 0u;
+    size_t body_off = 0u;
     size_t total = 0u;
+    size_t total_body = 0u;
     size_t max_read = body_limit == 0u ? 4096u : body_limit;
     int64_t start;
     int rc = -EIO;
     bool saw_first = false;
+    bool saw_header = false;
 
     if (snprintf(bio_name, sizeof(bio_name), "%s:%u", parsed->host, (unsigned)parsed->port) >=
         (int)sizeof(bio_name)) {
         out->error_code = ENOSPC;
         return -ENOSPC;
     }
-    if (snprintf(request, sizeof(request),
-                 "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools-netprobe/0.1\r\nConnection: close\r\n\r\n",
-                 method, parsed->path, parsed->host) >= (int)sizeof(request)) {
-        out->error_code = ENOSPC;
-        return -ENOSPC;
+    if (content_type != NULL && body_len > 0u) {
+        if (snprintf(request, sizeof(request),
+                     "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools/0.1\r\nConnection: close\r\nContent-Type: %s\r\nContent-Length: %zu\r\n\r\n",
+                     method, parsed->path, parsed->host, content_type, body_len) >= (int)sizeof(request)) {
+            out->error_code = ENOSPC;
+            return -ENOSPC;
+        }
+    } else if (body_len > 0u) {
+        if (snprintf(request, sizeof(request),
+                     "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools/0.1\r\nConnection: close\r\nContent-Length: %zu\r\n\r\n",
+                     method, parsed->path, parsed->host, body_len) >= (int)sizeof(request)) {
+            out->error_code = ENOSPC;
+            return -ENOSPC;
+        }
+    } else {
+        if (snprintf(request, sizeof(request),
+                     "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools/0.1\r\nConnection: close\r\n\r\n",
+                     method, parsed->path, parsed->host) >= (int)sizeof(request)) {
+            out->error_code = ENOSPC;
+            return -ENOSPC;
+        }
     }
     request_len = strlen(request);
+    if (out_body != NULL) {
+        lt_buf_clear(out_body);
+    }
     (void)timeout_ms;
 
     ctx = SSL_CTX_new(TLS_client_method());
@@ -312,6 +338,18 @@ static int lt_http_client_https_request(const char *method, const char *url,
         }
         request_off += (size_t)n;
     }
+    while (body_off < body_len) {
+        int n = BIO_write(bio, (const char *)body + body_off, (int)(body_len - body_off));
+        if (n <= 0) {
+            if (BIO_should_retry(bio)) {
+                continue;
+            }
+            out->error_code = EPIPE;
+            rc = -EPIPE;
+            goto done;
+        }
+        body_off += (size_t)n;
+    }
     for (;;) {
         char chunk[2048];
         int n = BIO_read(bio, chunk, sizeof(chunk));
@@ -327,6 +365,47 @@ static int lt_http_client_https_request(const char *method, const char *url,
             out->status = lt_http_client_parse_status(chunk, (size_t)n);
         }
         total += (size_t)n;
+        if (out_body != NULL) {
+            if (!saw_header) {
+                size_t off = 0u;
+                const char *bstart = lt_http_client_body_start(chunk, (size_t)n, &off);
+                if (bstart != NULL) {
+                    saw_header = true;
+                    if (off < (size_t)n) {
+                        size_t remain = (size_t)n - off;
+                        if (lt_buf_append(out_body, bstart, remain) != 0) {
+                            out->error_code = ENOMEM;
+                            rc = -ENOMEM;
+                            goto done;
+                        }
+                        total_body += remain;
+                    }
+                } else {
+                    if (lt_buf_append(out_body, chunk, (size_t)n) != 0) {
+                        out->error_code = ENOMEM;
+                        rc = -ENOMEM;
+                        goto done;
+                    }
+                    if (lt_http_client_body_start(lt_buf_data(out_body), lt_buf_size(out_body), &off) != NULL) {
+                        (void)lt_buf_consume(out_body, off);
+                        total_body = lt_buf_size(out_body);
+                        saw_header = true;
+                    }
+                }
+            } else {
+                if (lt_buf_append(out_body, chunk, (size_t)n) != 0) {
+                    out->error_code = ENOMEM;
+                    rc = -ENOMEM;
+                    goto done;
+                }
+                total_body += (size_t)n;
+            }
+            if (body_limit != 0u && total_body > body_limit) {
+                out->error_code = EMSGSIZE;
+                rc = -EMSGSIZE;
+                goto done;
+            }
+        }
         if (total >= max_read) {
             break;
         }
@@ -335,8 +414,13 @@ static int lt_http_client_https_request(const char *method, const char *url,
     out->total_ms = lt_time_monotonic_ms() - start;
     out->error_code = 0;
     (void)snprintf(out->final_url, sizeof(out->final_url), "%s", url);
-    (void)snprintf(out->summary, sizeof(out->summary), "HTTPS %d, %llu bytes",
-                   out->status, (unsigned long long)out->bytes_read);
+    if (out_body != NULL) {
+        (void)snprintf(out->summary, sizeof(out->summary), "HTTPS %d, %zu body bytes",
+                       out->status, lt_buf_size(out_body));
+    } else {
+        (void)snprintf(out->summary, sizeof(out->summary), "HTTPS %d, %llu bytes",
+                       out->status, (unsigned long long)out->bytes_read);
+    }
     rc = 0;
 
 done:
@@ -350,17 +434,30 @@ done:
 int lt_http_client_request(const char *method, const char *url, uint32_t timeout_ms,
                            size_t body_limit, lt_http_client_result_t *out)
 {
+    return lt_http_client_request_with_body(method, url, NULL, 0u, NULL,
+                                            timeout_ms, body_limit, NULL, out);
+}
+
+int lt_http_client_request_with_body(const char *method, const char *url,
+                                     const void *body, size_t body_len,
+                                     const char *content_type,
+                                     uint32_t timeout_ms, size_t body_limit,
+                                     lt_buf_t *out_body,
+                                     lt_http_client_result_t *out)
+{
     lt_http_url_t parsed;
     char request[2048];
     int fd = -1;
     int64_t start;
     int64_t deadline;
     bool saw_first = false;
+    bool saw_header = false;
     size_t total = 0u;
+    size_t total_body = 0u;
     size_t max_read;
     int rc;
 
-    if (method == NULL || url == NULL || out == NULL) {
+    if (method == NULL || url == NULL || out == NULL || (body == NULL && body_len > 0u)) {
         return -EINVAL;
     }
     memset(out, 0, sizeof(*out));
@@ -372,7 +469,9 @@ int lt_http_client_request(const char *method, const char *url, uint32_t timeout
     }
     if (strcasecmp(parsed.scheme, "https") == 0) {
 #ifdef NETPROBE_ENABLE_OPENSSL
-        return lt_http_client_https_request(method, url, &parsed, timeout_ms, body_limit, out);
+        return lt_http_client_https_request(method, url, &parsed, body, body_len,
+                                            content_type, timeout_ms, body_limit,
+                                            out_body, out);
 #else
         out->available = false;
         out->error_code = ENOTSUP;
@@ -387,10 +486,23 @@ int lt_http_client_request(const char *method, const char *url, uint32_t timeout
         out->total_ms = lt_time_monotonic_ms() - start;
         return rc;
     }
-    if (snprintf(request, sizeof(request),
-                 "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools-netprobe/0.1\r\nConnection: close\r\n\r\n",
-                 method, parsed.path, parsed.host) >= (int)sizeof(request)) {
+
+    if (content_type != NULL && body_len > 0u) {
+        rc = snprintf(request, sizeof(request),
+                      "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools/0.1\r\nConnection: close\r\nContent-Type: %s\r\nContent-Length: %zu\r\n\r\n",
+                      method, parsed.path, parsed.host, content_type, body_len);
+    } else if (body_len > 0u) {
+        rc = snprintf(request, sizeof(request),
+                      "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools/0.1\r\nConnection: close\r\nContent-Length: %zu\r\n\r\n",
+                      method, parsed.path, parsed.host, body_len);
+    } else {
+        rc = snprintf(request, sizeof(request),
+                      "%s %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: libtools/0.1\r\nConnection: close\r\n\r\n",
+                      method, parsed.path, parsed.host);
+    }
+    if (rc >= (int)sizeof(request)) {
         close(fd);
+        out->error_code = ENOSPC;
         return -ENOSPC;
     }
     rc = lt_http_client_send_all(fd, request, strlen(request), deadline);
@@ -398,6 +510,18 @@ int lt_http_client_request(const char *method, const char *url, uint32_t timeout
         out->error_code = -rc;
         close(fd);
         return rc;
+    }
+    if (body_len > 0u) {
+        rc = lt_http_client_send_all(fd, (const char *)body, body_len, deadline);
+        if (rc != 0) {
+            out->error_code = -rc;
+            close(fd);
+            return rc;
+        }
+    }
+
+    if (out_body != NULL) {
+        lt_buf_clear(out_body);
     }
     max_read = body_limit == 0u ? 4096u : body_limit;
     for (;;) {
@@ -421,6 +545,13 @@ int lt_http_client_request(const char *method, const char *url, uint32_t timeout
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
                 continue;
             }
+            /* Connection: close servers (and macOS/BSD TCP) may deliver a
+             * RST after the final bytes when they close immediately. If we
+             * already saw the status line, treat it as a graceful EOF so
+             * short Connection: close responses are not reported as errors. */
+            if (saw_first && (errno == ECONNRESET || errno == ECONNABORTED)) {
+                break;
+            }
             out->error_code = errno;
             close(fd);
             return -errno;
@@ -434,6 +565,47 @@ int lt_http_client_request(const char *method, const char *url, uint32_t timeout
             out->status = lt_http_client_parse_status(chunk, (size_t)n);
         }
         total += (size_t)n;
+
+        if (out_body != NULL) {
+            if (!saw_header) {
+                size_t body_off = 0u;
+                const char *body_start = lt_http_client_body_start(chunk, (size_t)n, &body_off);
+                if (body_start != NULL) {
+                    saw_header = true;
+                    if (body_off < (size_t)n) {
+                        size_t remain = (size_t)n - body_off;
+                        if (lt_buf_append(out_body, body_start, remain) != 0) {
+                            close(fd);
+                            return -ENOMEM;
+                        }
+                        total_body += remain;
+                    }
+                } else {
+                    /* header not complete in this chunk, stash and keep reading */
+                    if (lt_buf_append(out_body, chunk, (size_t)n) != 0) {
+                        close(fd);
+                        return -ENOMEM;
+                    }
+                    if (lt_http_client_body_start(lt_buf_data(out_body), lt_buf_size(out_body), &body_off) != NULL) {
+                        (void)lt_buf_consume(out_body, body_off);
+                        total_body = lt_buf_size(out_body);
+                        saw_header = true;
+                    }
+                }
+            } else {
+                if (lt_buf_append(out_body, chunk, (size_t)n) != 0) {
+                    close(fd);
+                    return -ENOMEM;
+                }
+                total_body += (size_t)n;
+            }
+            if (body_limit != 0u && total_body > body_limit) {
+                close(fd);
+                out->error_code = EMSGSIZE;
+                return -EMSGSIZE;
+            }
+        }
+
         if (total >= max_read) {
             break;
         }
@@ -442,10 +614,33 @@ int lt_http_client_request(const char *method, const char *url, uint32_t timeout
     out->total_ms = lt_time_monotonic_ms() - start;
     out->error_code = 0;
     (void)snprintf(out->final_url, sizeof(out->final_url), "%s", url);
-    (void)snprintf(out->summary, sizeof(out->summary), "HTTP %d, %llu bytes",
-                   out->status, (unsigned long long)out->bytes_read);
+    if (out_body != NULL) {
+        (void)snprintf(out->summary, sizeof(out->summary), "HTTP %d, %zu body bytes",
+                       out->status, lt_buf_size(out_body));
+    } else {
+        (void)snprintf(out->summary, sizeof(out->summary), "HTTP %d, %llu bytes",
+                       out->status, (unsigned long long)out->bytes_read);
+    }
     close(fd);
     return 0;
+}
+
+int lt_http_client_post(const char *url, const void *body, size_t body_len,
+                        const char *content_type, uint32_t timeout_ms,
+                        lt_buf_t *out_body, lt_http_client_result_t *out_result)
+{
+    lt_http_client_result_t local;
+    int rc;
+
+    if (out_result == NULL) {
+        out_result = &local;
+    }
+    rc = lt_http_client_request_with_body("POST", url, body, body_len, content_type,
+                                          timeout_ms, 64u * 1024u, out_body, out_result);
+    if (rc != 0) {
+        return rc;
+    }
+    return out_result->status >= 200 && out_result->status < 400 ? 0 : -EIO;
 }
 
 int lt_http_client_fetch(const char *url, uint32_t timeout_ms, size_t body_limit,

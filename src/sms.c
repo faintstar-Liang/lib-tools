@@ -448,8 +448,8 @@ int lt_sms_decode_pdu(const unsigned char *pdu, size_t pdu_len, lt_sms_message_t
     lt_sms_cursor_t cursor;
     lt_sms_message_t msg;
     uint8_t mti;
-    uint8_t addr_digits;
-    uint8_t toa;
+    uint8_t addr_digits = 0u;
+    uint8_t toa = 0u;
     const unsigned char *addr;
     const unsigned char *ud;
     size_t addr_bytes;
@@ -591,8 +591,8 @@ int lt_sms_encode_submit(const lt_sms_submit_options_t *options,
     unsigned char user_data[LT_SMS_USER_DATA_OCTETS];
     unsigned char septets[LT_SMS_MAX_TEXT];
     lt_sms_alphabet_t alphabet;
-    uint8_t addr_digits;
-    uint8_t toa;
+    uint8_t addr_digits = 0u;
+    uint8_t toa = 0u;
     size_t smsc_len = 0u;
     size_t addr_bytes = 0u;
     size_t udh_len = 0u;

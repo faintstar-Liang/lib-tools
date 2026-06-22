@@ -3,8 +3,6 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
-#include <linux/if_ether.h>
-#include <linux/if_packet.h>
 #include <net/if.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -13,6 +11,11 @@
 #include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifdef __linux__
+#include <linux/if_ether.h>
+#include <linux/if_packet.h>
+#endif
 
 struct lt_packet_sampler {
     int fd;
@@ -400,6 +403,8 @@ int lt_packet_sample_add(lt_packet_sample_t *sample, const lt_packet_info_t *inf
     return 0;
 }
 
+#ifdef __linux__
+
 int lt_packet_sampler_open(const char *iface, size_t snaplen, lt_packet_sampler_t **out_sampler)
 {
     lt_packet_sampler_t *sampler;
@@ -523,3 +528,60 @@ int lt_packet_sampler_snapshot(const lt_packet_sampler_t *sampler, lt_packet_sam
     *out_sample = sampler->sample;
     return 0;
 }
+
+#else /* !__linux__ */
+
+/* AF_PACKET sampling is Linux-only. Off Linux the sampler API reports
+ * unavailable so netdashd/netaudit degrade to "packet sample unavailable"
+ * rather than failing to build. The pure-logic classifiers above
+ * (lt_packet_classify, lt_packet_sample_add, ...) remain cross-platform. */
+
+int lt_packet_sampler_open(const char *iface, size_t snaplen, lt_packet_sampler_t **out_sampler)
+{
+    (void)iface;
+    (void)snaplen;
+    if (out_sampler == NULL) {
+        return -EINVAL;
+    }
+    *out_sampler = NULL;
+    return -ENOTSUP;
+}
+
+void lt_packet_sampler_free(lt_packet_sampler_t *sampler)
+{
+    (void)sampler;
+}
+
+void lt_packet_sampler_reset(lt_packet_sampler_t *sampler)
+{
+    (void)sampler;
+}
+
+int lt_packet_sampler_poll(lt_packet_sampler_t *sampler, uint32_t max_packets)
+{
+    (void)sampler;
+    (void)max_packets;
+    return -ENOTSUP;
+}
+
+int lt_packet_sampler_poll_cb(lt_packet_sampler_t *sampler, uint32_t max_packets,
+                              lt_packet_sample_cb callback, void *user_data)
+{
+    (void)sampler;
+    (void)max_packets;
+    (void)callback;
+    (void)user_data;
+    return -ENOTSUP;
+}
+
+int lt_packet_sampler_snapshot(const lt_packet_sampler_t *sampler, lt_packet_sample_t *out_sample)
+{
+    (void)sampler;
+    if (out_sample == NULL) {
+        return -EINVAL;
+    }
+    lt_packet_sample_init(out_sample);
+    return -ENOTSUP;
+}
+
+#endif /* __linux__ */

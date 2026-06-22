@@ -483,3 +483,49 @@ WebSocket endpoint:
 Configuration keys include `bind`, `port`, `token`, `sample_ms`, `history_seconds`, `top_n`, include/exclude globs for disks, mounts, processes, and cgroups, plus warning thresholds for CPU, memory, swap, filesystem space, inode usage, load per CPU, PSI, and temperature. Default Web bind is `127.0.0.1:8095`; binding a non-loopback address without an explicit token auto-generates an admin token. Token-protected REST/WS/metrics requests accept `X-Sysdashd-Token` or `?token=`.
 
 v1 is read-only local monitoring. It does not modify sysctl, kill processes, clean disks, manage systemd units, collect remote nodes, keep a long-term database, use eBPF/perf, query SMART, or expose GPU vendor-specific metrics. Network data is intentionally a summary; deep network dashboards remain the role of `netdashd`.
+
+## Pub/Sub, SSE, And HTTP Client Helpers
+
+`lt_pubsub` is a small, I/O-agnostic topic fan-out table for single-threaded event loops. Subscribers register a callback against a topic name; publishers broadcast a payload to every subscriber of a topic. The module knows nothing about websockets, SSE, or file descriptors — callers wire the subscriber callback to whatever delivery mechanism they use. `lt_pubsub_subscribe` returns a positive subscription id usable with `lt_pubsub_unsubscribe`; `lt_pubsub_publish` walks the active subscribers and invokes each callback (unsubscribes performed mid-publish are deferred, so iteration stays safe); `lt_pubsub_gc` reclaims topics with no live subscribers.
+
+`lt_sse` builds Server-Sent Events (`text/event-stream`) frames on top of an `lt_buf_t`. `lt_sse_append_headers` writes the SSE response headers (status, content type, cache control); `lt_sse_append_event` / `lt_sse_append_event_n` append one event frame (event/id/data fields, multi-line data split into multiple `data:` lines, binary-safe variant available); `lt_sse_append_heartbeat` writes a comment frame to keep idle connections alive through proxies.
+
+`lt_http_client` now supports request bodies in addition to the original GET/HEAD timing API. `lt_http_client_request_with_body` takes an optional body, content type, optional response body capture, and timeout; the original `lt_http_client_request` delegates to it with a NULL body for backward compatibility. `lt_http_client_post` is a convenience wrapper that returns the response body and treats 2xx/3xx as success.
+
+## ntfyd
+
+`ntfyd` is an HTTP pub/sub notification relay built on libtools, modeled on the core semantics of ntfy.sh. Scripts publish messages to a topic via a single HTTP POST; phone apps or browsers subscribe via a WebSocket long connection and receive pushes in real time. The device needs no push certificate and no outbound internet — the subscriber initiates the long connection to the device.
+
+```sh
+ntfyd serve --bind 127.0.0.1 --port 8096 --auth off|token|auto
+ntfyd serve --bind 0.0.0.0 --port 8096 --auth token --upstream https://ntfy.sh/my-prefix
+ntfyd publish  TOPIC [--server URL] [--token TOKEN] [--title T] [--priority P] [--tags T] [BODY]
+ntfyd subscribe TOPIC [--server URL] [--token TOKEN]
+ntfyd topic create TOPIC [--server URL] [--admin-token TOKEN]
+ntfyd topic list   [--server URL] [--admin-token TOKEN]
+```
+
+REST API:
+
+- `GET /` and `GET /assets/*`: static browser UI (subscribe page).
+- `GET /api/health`: service name, version, host, port, topic count, upstream.
+- `GET /api/topics`: topic list with publish/subscribe tokens (admin-gated when bound non-loopback).
+- `POST /api/topics`: create a topic; returns `name`, `publish_token`, `subscribe_token`.
+- `POST /{topic}`: publish a message. Body becomes the notification text. Optional headers: `Title`, `Priority` (`default|high|max`), `Tags`. Auth: `X-Ntfyd-Token` header, `?token=` query, or `Authorization: Bearer <token>` with the topic's publish token.
+- `GET /{topic}.json?token=`: one-shot backlog fetch (newest first) with the subscribe token.
+
+WebSocket endpoint:
+
+- `GET /ws/{topic}?token=SUBSCRIBE_TOKEN`
+- On connect the server delivers a `{"event":"backlog","messages":[...]}` frame (recent messages, newest first), then streams each new published message as a JSON object: `id`, `time`, `priority`, `title`, `tags`, `body`.
+- Client frames: `ping` (server replies `pong`); v1 has no inbound publish semantics over WS.
+
+Each topic owns two independent tokens: `publish_token` (held by scripts) and `subscribe_token` (held by subscribers). They are not interchangeable — a leaked subscribe token cannot inject messages. `--auth off` disables all checks for local testing; `--auth token` enforces both; binding a non-loopback address without an explicit admin token auto-generates one for `/api/*`.
+
+Upstream forwarding (`--upstream URL`) POSTs a copy of each published message to a public ntfy.sh instance or another ntfyd, executed in a forked child so the publish path is never blocked. Messages are kept in an in-memory ring per topic (default 64 newest) and replayed to reconnecting subscribers.
+
+Security and limits:
+
+- Default bind is `127.0.0.1:8096`; binding `0.0.0.0` or `::` without an explicit token enables an auto-generated admin token.
+- Per-topic token-bucket rate limiting (default 60 messages/minute) protects against runaway scripts; excess publishes return HTTP 429.
+- v1 does not include accounts, ACLs, on-disk persistence, email/SMS/webhook forwarding, attachment uploads, or built-in TLS. Public TLS is expected to be terminated by a reverse proxy (Caddy/nginx).

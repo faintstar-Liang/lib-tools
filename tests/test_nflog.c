@@ -1,10 +1,12 @@
 #include <tools/nflog.h>
 
+#include <stdio.h>
+
+#ifdef __linux__
 #include <arpa/inet.h>
 #include <linux/netfilter/nfnetlink.h>
 #include <linux/netfilter/nfnetlink_log.h>
 #include <linux/netlink.h>
-#include <stdio.h>
 #include <string.h>
 
 #ifndef NFNL_SUBSYS_ULOG
@@ -75,3 +77,11 @@ int main(void)
     CHECK(strcmp(packet.info.dst, "198.51.100.20") == 0);
     return 0;
 }
+#else
+/* NFLOG/netlink ABI is Linux-only; off Linux the parse path returns
+ * -ENOTSUP. Skip the live netlink framing test (77 = CTest SKIP). */
+int main(void)
+{
+    return 77;
+}
+#endif

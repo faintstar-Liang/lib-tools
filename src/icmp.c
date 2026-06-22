@@ -1,18 +1,23 @@
 #include <tools/icmp.h>
 
+#include <tools/compat.h>
 #include <tools/time.h>
 
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netdb.h>
 #include <netinet/icmp6.h>
-#include <netinet/ip.h>
-#include <netinet/ip_icmp.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <unistd.h>
+
+#ifdef __linux__
+#include <netinet/ip.h>
+#include <netinet/ip_icmp.h>
+#endif
 #include <unistd.h>
 
 uint16_t lt_icmp_checksum(const void *data, size_t len)
@@ -33,6 +38,8 @@ uint16_t lt_icmp_checksum(const void *data, size_t len)
     }
     return (uint16_t)~sum;
 }
+
+#ifdef __linux__
 
 static void lt_icmp_addr_text(const struct sockaddr *addr, socklen_t len, char *out, size_t out_size)
 {
@@ -94,7 +101,7 @@ int lt_icmp_echo_once(const char *target, int family, uint16_t ident, uint16_t s
     }
     out->family = addr.ss_family;
     proto = addr.ss_family == AF_INET ? IPPROTO_ICMP : IPPROTO_ICMPV6;
-    fd = socket(addr.ss_family, SOCK_RAW | SOCK_CLOEXEC, proto);
+    fd = lt_socket_cloexec(addr.ss_family, SOCK_RAW, proto);
     if (fd < 0) {
         out->available = false;
         out->error_code = errno;
@@ -190,3 +197,31 @@ int lt_icmp_echo_once(const char *target, int family, uint16_t ident, uint16_t s
     out->error_code = ETIMEDOUT;
     return -ETIMEDOUT;
 }
+
+#else /* !__linux__ */
+
+/* RAW ICMP echo is Linux-only: it depends on Linux-specific header layouts
+ * (struct icmphdr / struct iphdr) and raw socket privileges that differ on
+ * BSD/macOS. Off Linux the call reports unavailable so callers can fall back
+ * to TCP-based connectivity probes (netprobe's --method tcp). */
+
+int lt_icmp_echo_once(const char *target, int family, uint16_t ident, uint16_t seq,
+                      size_t payload_size, uint32_t timeout_ms, lt_icmp_result_t *out)
+{
+    (void)family;
+    (void)ident;
+    (void)seq;
+    (void)timeout_ms;
+    /* mirror the Linux path's input validation so callers get consistent
+     * -EINVAL for bad arguments regardless of platform; only well-formed
+     * requests report the platform unavailable. */
+    if (target == NULL || target[0] == '\0' || out == NULL || payload_size > 256u) {
+        return -EINVAL;
+    }
+    memset(out, 0, sizeof(*out));
+    out->available = false;
+    out->error_code = ENOTSUP;
+    return -ENOTSUP;
+}
+
+#endif /* __linux__ */

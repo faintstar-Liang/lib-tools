@@ -1,5 +1,6 @@
 #include <tools/dns.h>
 
+#include <tools/compat.h>
 #include <tools/time.h>
 
 #include <arpa/inet.h>
@@ -582,7 +583,7 @@ static int lt_dns_query_udp(const char *server, const unsigned char *query, size
     if (rc != 0) {
         return rc;
     }
-    fd = socket(addr.ss_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    fd = lt_socket_cloexec(addr.ss_family, SOCK_DGRAM, 0);
     if (fd < 0) {
         return -errno;
     }
@@ -633,7 +634,7 @@ static int lt_dns_query_tcp(const char *server, const unsigned char *query, size
     prefix[1] = (char)(query_len & 0xffu);
     for (it = res; it != NULL; it = it->ai_next) {
         struct pollfd pfd;
-        int fd = socket(it->ai_family, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, it->ai_protocol);
+        int fd = lt_socket_nonblock(it->ai_family, SOCK_STREAM, it->ai_protocol);
         int err = 0;
         socklen_t err_len = sizeof(err);
         size_t sent = 0u;

@@ -1,3 +1,4 @@
+#include <tools/compat.h>
 #include <tools/connect.h>
 
 #include <arpa/inet.h>
@@ -17,7 +18,7 @@ int main(void)
     lt_connect_result_t result;
     int yes = 1;
 
-    listen_fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    listen_fd = lt_socket_cloexec(AF_INET, SOCK_STREAM, 0);
     if (listen_fd < 0) {
         CHECK(lt_connect_timed(NULL, 80u, 1000u, &result) == -22);
         return 0;
@@ -32,7 +33,7 @@ int main(void)
     CHECK(getsockname(listen_fd, (struct sockaddr *)&addr, &len) == 0);
     CHECK(lt_connect_timed("127.0.0.1", ntohs(addr.sin_port), 1000u, &result) == 0);
     CHECK(result.connected);
-    accepted = accept4(listen_fd, NULL, NULL, SOCK_CLOEXEC);
+    accepted = lt_accept_cloexec(listen_fd, NULL, NULL);
     CHECK(accepted >= 0);
     close(accepted);
     close(listen_fd);

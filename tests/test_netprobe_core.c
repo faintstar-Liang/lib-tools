@@ -1,5 +1,6 @@
 #include "np_core.h"
 
+#include <tools/compat.h>
 #include <tools/buf.h>
 
 #include <arpa/inet.h>
@@ -29,7 +30,7 @@ int main(void)
     CHECK(strstr(lt_buf_data(json), "\"scan\"") != NULL);
     CHECK(strstr(lt_buf_data(json), "\"whois\"") != NULL);
 
-    listen_fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    listen_fd = lt_socket_cloexec(AF_INET, SOCK_STREAM, 0);
     if (listen_fd < 0) {
         CHECK(np_core_run_probe(&core, "pmtu", "127.0.0.1", "{}", &result) == 0);
         CHECK(strcmp(result.status, "unavailable") == 0);

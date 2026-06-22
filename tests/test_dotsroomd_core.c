@@ -2,6 +2,7 @@
 
 #include <tools/buf.h>
 
+#include <errno.h>
 #include <string.h>
 #include <stdio.h>
 
@@ -32,7 +33,7 @@ int main(void)
     lt_buf_t *json = NULL;
 
     dg_manager_init(&manager);
-    CHECK(dg_room_create(&manager, "bad", 1, 4, &room) == -22);
+    CHECK(dg_room_create(&manager, "bad", 1, 4, &room) == -EINVAL);
     CHECK(dg_room_create(&manager, "Room", 4, 4, &room) == 0);
     CHECK(room != NULL);
     CHECK(strlen(room->id) == 16u);
@@ -42,7 +43,7 @@ int main(void)
     CHECK(dg_room_token_valid(room, room->join_token));
     strcpy(p1, room->players[0].token);
     CHECK(dg_room_role_for_token(room, p1) == DG_ROLE_P1);
-    CHECK(dg_room_join(room, "bad", "P2", p2, &role) == -13);
+    CHECK(dg_room_join(room, "bad", "P2", p2, &role) == -EACCES);
     CHECK(dg_room_join(room, room->join_token, "P2", p2, &role) == 0);
     CHECK(role == DG_ROLE_P2);
     CHECK(room->state == DG_ROOM_PLAYING);
@@ -51,12 +52,12 @@ int main(void)
     CHECK(dg_room_role_for_token(room, spectator) == DG_ROLE_SPECTATOR);
 
     CHECK(claim(room, p2, "h", 0, 0, room->version) == -1);
-    CHECK(claim(room, p1, "h", -1, 0, room->version) == -34);
-    CHECK(claim(room, spectator, "h", 0, 0, room->version) == -13);
-    CHECK(claim(room, p1, "h", 0, 0, room->version + 1u) == -116);
+    CHECK(claim(room, p1, "h", -1, 0, room->version) == -ERANGE);
+    CHECK(claim(room, spectator, "h", 0, 0, room->version) == -EACCES);
+    CHECK(claim(room, p1, "h", 0, 0, room->version + 1u) == -ESTALE);
     CHECK(claim(room, p1, "h", 0, 0, room->version) == 0);
     CHECK(room->turn == DG_ROLE_P2);
-    CHECK(claim(room, p2, "h", 0, 0, room->version) == -17);
+    CHECK(claim(room, p2, "h", 0, 0, room->version) == -EEXIST);
 
     CHECK(dg_room_create(&manager, "Single", 2, 2, &single) == 0);
     strcpy(p1, single->players[0].token);
