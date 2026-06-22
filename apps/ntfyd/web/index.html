@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ntfyd · 消息推送中继</title>
+<style>
+  :root {
+    --bg-1: #f5f7fa;
+    --bg-2: #eef2f7;
+    --bg-3: #e7ecf3;
+    --glass-bg: rgba(255, 255, 255, 0.65);
+    --glass-border: rgba(255, 255, 255, 0.9);
+    --glass-hover: rgba(255, 255, 255, 0.8);
+    --text: #1e293b;
+    --text-muted: #475569;
+    --text-dim: #94a3b8;
+    --accent: #0ea5e9;
+    --accent-2: #06b6d4;
+    --accent-grad: linear-gradient(135deg, #0ea5e9 0%, #06b6d4 100%);
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --shadow: 0 8px 32px rgba(15, 23, 42, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    color: var(--text);
+    min-height: 100vh;
+    background:
+      radial-gradient(ellipse 80% 50% at 20% 0%, rgba(14, 165, 233, 0.12), transparent),
+      radial-gradient(ellipse 60% 50% at 80% 100%, rgba(6, 182, 212, 0.10), transparent),
+      linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+    background-attachment: fixed;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container { max-width: 960px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+  /* ---- Hero ---- */
+  .hero { text-align: center; margin-bottom: 2rem; }
+  .hero .logo {
+    font-size: 3rem; margin-bottom: 0.5rem;
+    background: var(--accent-grad);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px rgba(129, 140, 248, 0.4));
+  }
+  .hero h1 {
+    font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em;
+    background: var(--accent-grad);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero p { color: var(--text-muted); margin-top: 0.5rem; font-size: 0.98rem; }
+
+  /* ---- 毛玻璃卡片 ---- */
+  .glass {
+    background: var(--glass-bg);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .glass h2 {
+    font-size: 1.05rem; font-weight: 600; margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .glass h2 .ic { font-size: 1.2rem; }
+
+  /* ---- 表单 ---- */
+  .field { margin-bottom: 0.85rem; }
+  .field:last-child { margin-bottom: 0; }
+  .field label {
+    display: block; font-size: 0.8rem; color: var(--text-muted);
+    margin-bottom: 0.35rem; font-weight: 500; letter-spacing: 0.02em;
+  }
+  .field .hint { font-size: 0.72rem; color: var(--text-dim); margin-top: 0.3rem; }
+
+  input[type="text"], input[type="password"], textarea, select {
+    width: 100%;
+    padding: 0.7rem 0.9rem;
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(15, 23, 42, 0.1);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 0.92rem;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.12);
+  }
+  input::placeholder, textarea::placeholder { color: var(--text-dim); }
+  textarea { resize: vertical; min-height: 60px; font-family: inherit; }
+
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; }
+  @media (max-width: 600px) { .row-2 { grid-template-columns: 1fr; } }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+    padding: 0.7rem 1.5rem;
+    border: none; border-radius: var(--radius-sm);
+    font-size: 0.9rem; font-weight: 600; font-family: inherit;
+    cursor: pointer; transition: all 0.2s;
+    background: var(--accent-grad); color: white;
+    box-shadow: 0 4px 14px rgba(129, 140, 248, 0.35);
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(129, 140, 248, 0.5); }
+  .btn:active { transform: translateY(0); }
+  .btn.btn-sm { padding: 0.5rem 1rem; font-size: 0.82rem; }
+  .btn.btn-ghost {
+    background: rgba(255, 255, 255, 0.6); color: var(--text);
+    border: 1px solid rgba(15, 23, 42, 0.12); box-shadow: none;
+  }
+  .btn.btn-ghost:hover { background: var(--glass-hover); box-shadow: none; }
+  .btn.btn-danger { background: linear-gradient(135deg, #f87171, #ef4444); box-shadow: 0 4px 14px rgba(248, 113, 113, 0.35); }
+  .btn.full { width: 100%; }
+  .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+
+  /* ---- 状态徽章 ---- */
+  .status-bar {
+    display: flex; align-items: center; gap: 0.6rem;
+    padding: 0.6rem 0.9rem;
+    background: rgba(255, 255, 255, 0.5);
+    border-radius: var(--radius-sm);
+    margin-bottom: 1rem;
+    font-size: 0.86rem;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--text-dim); flex-shrink: 0;
+  }
+  .dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 2s infinite; }
+  .dot.connecting { background: var(--amber); box-shadow: 0 0 8px var(--amber); animation: pulse 1s infinite; }
+  .dot.error { background: var(--red); box-shadow: 0 0 8px var(--red); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+  #status-text { color: var(--text-muted); }
+  #status-text.live { color: var(--green); }
+
+  /* ---- 消息流 ---- */
+  .feed-empty {
+    text-align: center; padding: 2rem 1rem; color: var(--text-dim);
+    font-size: 0.9rem;
+  }
+  .feed-empty .big { font-size: 2rem; margin-bottom: 0.5rem; opacity: 0.4; }
+  #feed { list-style: none; max-height: 480px; overflow-y: auto; }
+  #feed::-webkit-scrollbar { width: 6px; }
+  #feed::-webkit-scrollbar-thumb { background: rgba(15,23,42,0.15); border-radius: 3px; }
+
+  .msg {
+    padding: 0.9rem 1rem;
+    background: rgba(255, 255, 255, 0.7);
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-sm);
+    margin-bottom: 0.6rem;
+    animation: slideIn 0.3s ease;
+  }
+  .msg.prio-high { border-left-color: var(--amber); background: rgba(245, 158, 11, 0.08); }
+  .msg.prio-max { border-left-color: var(--red); background: rgba(239, 68, 68, 0.08); }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+  .msg .msg-title { font-weight: 600; font-size: 0.92rem; margin-bottom: 0.25rem; }
+  .msg .msg-body { word-break: break-word; font-size: 0.92rem; }
+  .msg .msg-meta {
+    font-size: 0.72rem; color: var(--text-dim); margin-top: 0.4rem;
+    display: flex; gap: 0.8rem; flex-wrap: wrap; align-items: center;
+  }
+  .msg .badge {
+    display: inline-block; padding: 0.1rem 0.45rem;
+    background: rgba(15,23,42,0.08); border-radius: 4px;
+    font-size: 0.68rem; font-weight: 500;
+  }
+  .msg .badge.p-high { background: rgba(245, 158, 11, 0.18); color: #b45309; }
+  .msg .badge.p-max { background: rgba(239, 68, 68, 0.18); color: #b91c1c; }
+  .msg .copy-btn {
+    cursor: pointer; color: var(--text-dim); font-size: 0.72rem;
+    border: none; background: none; padding: 0;
+  }
+  .msg .copy-btn:hover { color: var(--accent); }
+
+  /* ---- 布局 ---- */
+  .grid-main { display: grid; grid-template-columns: 380px 1fr; gap: 1.25rem; align-items: start; }
+  @media (max-width: 820px) { .grid-main { grid-template-columns: 1fr; } }
+  .left-panel { position: sticky; top: 1rem; }
+  @media (max-width: 820px) { .left-panel { position: static; } }
+
+  /* ---- 文档区 ---- */
+  .docs { margin-top: 2rem; }
+  .docs .glass h2 { margin-bottom: 1.2rem; }
+  .docs h3 {
+    font-size: 0.95rem; font-weight: 600; margin: 1.2rem 0 0.5rem;
+    color: var(--accent);
+  }
+  .docs h3:first-of-type { margin-top: 0; }
+  .docs p { color: var(--text-muted); font-size: 0.88rem; margin-bottom: 0.5rem; }
+  .docs ul { list-style: none; margin-bottom: 0.8rem; }
+  .docs ul li {
+    color: var(--text-muted); font-size: 0.86rem;
+    padding: 0.25rem 0 0.25rem 1.2rem; position: relative;
+  }
+  .docs ul li::before { content: "▸"; position: absolute; left: 0; color: var(--accent); }
+  pre {
+    background: #f8fafc;
+    border: 1px solid rgba(15, 23, 42, 0.08);
+    border-radius: var(--radius-sm);
+    padding: 0.85rem 1rem;
+    overflow-x: auto;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    margin: 0.5rem 0 1rem;
+    font-family: "SF Mono", "Fira Code", "JetBrains Mono", Consolas, monospace;
+    color: #334155;
+  }
+  pre .c { color: #94a3b8; }
+  pre .k { color: #0284c7; }
+  pre .s { color: #059669; }
+  .api-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin: 0.5rem 0 1rem; }
+  .api-table th, .api-table td {
+    text-align: left; padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  }
+  .api-table th { color: #0284c7; font-weight: 600; font-size: 0.78rem; }
+  .api-table td { color: var(--text-muted); }
+  .api-table code {
+    background: rgba(14, 165, 233, 0.12); padding: 0.15rem 0.4rem;
+    border-radius: 4px; color: #0284c7; font-size: 0.78rem;
+  }
+
+  footer { text-align: center; color: var(--text-dim); font-size: 0.8rem; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid rgba(15,23,42,0.08); }
+  a { color: #0284c7; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="logo">🔔</div>
+    <h1>ntfyd 消息推送中继</h1>
+    <p>基于 HTTP 的轻量级发布 / 订阅通知服务 · 脚本一行 curl 推送，手机浏览器实时接收</p>
+  </div>
+
+  <!-- 主体：左控制面板 + 右消息流 -->
+  <div class="grid-main">
+
+    <!-- 左：连接 + 发布 -->
+    <div class="left-panel">
+
+      <!-- 连接卡片 -->
+      <div class="glass">
+        <h2><span class="ic">📡</span> 订阅连接</h2>
+        <div class="field">
+          <label>服务器地址</label>
+          <input type="text" id="server" placeholder="留空则用当前页面地址">
+        </div>
+        <div class="field">
+          <label>Topic 名称</label>
+          <input type="text" id="topic" placeholder="例如 alerts / backup / monitor">
+        </div>
+        <div class="field">
+          <label>订阅 Token</label>
+          <input type="password" id="token" placeholder="开启鉴权时填写">
+          <div class="hint">auth=off 模式可留空</div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-sm" id="connect">🔌 连接订阅</button>
+          <button class="btn btn-sm btn-ghost" id="disconnect">断开</button>
+          <button class="btn btn-sm btn-ghost" id="notify-btn" hidden>🔔 开启通知</button>
+        </div>
+      </div>
+
+      <!-- 发布测试卡片 -->
+      <div class="glass">
+        <h2><span class="ic">📤</span> 发布测试</h2>
+        <div class="field">
+          <label>消息标题（可选）</label>
+          <input type="text" id="title" placeholder="例如：磁盘告警">
+        </div>
+        <div class="field">
+          <label>消息内容</label>
+          <textarea id="body" placeholder="输入要推送的文本内容...">Hello ntfyd!</textarea>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label>优先级</label>
+            <select id="priority">
+              <option value="default">普通</option>
+              <option value="high">高</option>
+              <option value="max">紧急</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>发布 Token</label>
+            <input type="password" id="pubToken" placeholder="开启鉴权时填写">
+          </div>
+        </div>
+        <button class="btn btn-sm full" id="publish">🚀 发送消息</button>
+      </div>
+
+    </div>
+
+    <!-- 右：消息流 -->
+    <div class="glass">
+      <h2><span class="ic">📨</span> 实时消息流</h2>
+      <div class="status-bar">
+        <span class="dot" id="status-dot"></span>
+        <span id="status-text">未连接</span>
+        <span style="margin-left:auto; color:var(--text-dim); font-size:0.78rem;">
+          已接收 <strong id="msg-count">0</strong> 条
+        </span>
+      </div>
+      <ul id="feed">
+        <li class="feed-empty" id="feed-empty">
+          <div class="big">📭</div>
+          <div>连接到 Topic 后，这里会实时显示收到的消息</div>
+        </li>
+      </ul>
+    </div>
+
+  </div>
+
+  <!-- 文档区 -->
+  <div class="docs">
+    <div class="glass">
+      <h2><span class="ic">📖</span> 使用说明</h2>
+
+      <h3>这是什么？</h3>
+      <p>ntfyd 是一个 HTTP 发布 / 订阅（pub/sub）通知中继服务，参考 <code style="color:var(--accent)">ntfy.sh</code> 的核心协议用 C 极简重写。你在服务器上运行它，然后任何脚本、设备、定时任务都能用一行 <code style="color:var(--accent)">curl</code> 把消息推送到指定 Topic，手机 App 或浏览器通过 WebSocket 长连接订阅即可实时接收。</p>
+      <p style="margin-top:0.5rem;">服务器不需要推送证书、不需要联网、不需要知道手机地址——只要订阅端能访问服务器的端口即可。</p>
+
+      <h3>🚀 快速开始</h3>
+<pre><span class="c"># 1. 启动服务（默认端口 8096，本地测试关闭鉴权）</span>
+./build/ntfyd serve --port 8096 --auth off
+
+<span class="c"># 2. 脚本发布一条消息</span>
+curl -d <span class="s">"磁盘使用率 95%"</span> http://127.0.0.1:8096/alerts
+
+<span class="c"># 3. 浏览器或手机 App 订阅 ws://服务器:8096/ws/alerts 实时接收</span>
+<span class="c">#    也可以一次性拉取历史消息：</span>
+curl http://127.0.0.1:8096/alerts.json</pre>
+
+      <h3>📡 推送链路示意</h3>
+<pre><span class="c">[你的脚本/设备]              [ntfyd 服务]              [手机 App / 浏览器]
+                              :8096
+  curl -d "告警"      ──POST──→  持有 Topic 订阅者表
+  cron 定时任务                   收到消息后扇出
+                                        ┌──WS 长连接──→ 手机 App 收到推送
+                                        └──WS 长连接──→ 浏览器页面收到推送</pre>
+      <p style="margin-top:0.3rem; font-size:0.82rem;">手机可安装官方 <a href="https://ntfy.sh" style="color:var(--accent)">ntfy App</a>，订阅地址填写你的服务器。设备在内网时，加 <code style="color:var(--accent)">--upstream https://ntfy.sh/&lt;topic&gt;</code> 转发到公共服务器。</p>
+
+      <h3>🔐 双 Token 鉴权</h3>
+      <p>每个 Topic 拥有两个独立的 Token：</p>
+      <ul>
+        <li><strong style="color:var(--green)">publish_token</strong>（发布令牌）：脚本持有，用于 <code>POST</code> 发布消息</li>
+        <li><strong style="color:var(--accent)">subscribe_token</strong>（订阅令牌）：手机 / 浏览器持有，用于 <code>WS</code> 订阅</li>
+        <li>两者互不通用——泄露订阅 Token 不能用来注入消息</li>
+        <li><code>--auth off</code> 关闭鉴权（内网测试）；<code>--auth token</code> 强制双向校验；绑定非 loopback 时自动生成 admin Token</li>
+      </ul>
+
+      <h3>📋 REST API 一览</h3>
+      <table class="api-table">
+        <tr><th>方法 + 路径</th><th>鉴权</th><th>说明</th></tr>
+        <tr><td><code>POST /{topic}</code></td><td>publish token</td><td>发布消息，body 为通知文本</td></tr>
+        <tr><td><code>GET /ws/{topic}</code></td><td>subscribe token</td><td>WebSocket 订阅，实时接收推送</td></tr>
+        <tr><td><code>GET /{topic}.json</code></td><td>subscribe token</td><td>一次性拉取历史消息（最新在前）</td></tr>
+        <tr><td><code>GET /api/health</code></td><td>admin（可选）</td><td>服务健康状态</td></tr>
+        <tr><td><code>GET /api/topics</code></td><td>admin</td><td>Topic 列表 + 双 Token</td></tr>
+        <tr><td><code>POST /api/topics</code></td><td>admin</td><td>创建 Topic，返回双 Token</td></tr>
+      </table>
+
+      <h3>📤 发布消息示例（带元信息）</h3>
+<pre><span class="c"># 带标题、优先级、标签</span>
+curl -d <span class="s">"磁盘 / 已满 95%"</span> \
+  -H <span class="s">"Title: 磁盘告警"</span> \
+  -H <span class="s">"Priority: high"</span> \
+  -H <span class="s">"Tags: warning,disk"</span> \
+  -H <span class="s">"X-Ntfyd-Token: &lt;publish_token&gt;"</span> \
+  http://127.0.0.1:8096/alerts
+
+<span class="c"># 用 CLI 子命令（stdin 读取 body）</span>
+echo <span class="s">"备份完成"</span> | ./build/ntfyd publish alerts \
+  --server http://host:8096 --token &lt;publish_token&gt; --title <span class="s">"定时任务"</span></pre>
+
+      <h3>🖥️ CLI 命令一览</h3>
+<pre>ntfyd serve    [--bind HOST] [--port N] [--auth off|token|auto] [--upstream URL]
+ntfyd publish  TOPIC [--server URL] [--token TOKEN] [--title T] [--priority P] [BODY]
+ntfyd topic create TOPIC [--server URL] [--admin-token TOKEN]
+ntfyd topic list   [--server URL] [--admin-token TOKEN]</pre>
+
+      <h3>⚙️ 上游转发</h3>
+      <p>当设备在内网、手机无法直连时，可把消息转发到公共 ntfy.sh：</p>
+<pre>./build/ntfyd serve --port 8096 --upstream https://ntfy.sh/my-prefix
+<span class="c"># 本地收到的每条消息会异步 POST 一份到公共服务器</span>
+<span class="c"># 转发在子进程执行，不阻塞发布主路径</span></pre>
+
+      <h3>🛡️ 安全与限制</h3>
+      <ul>
+        <li>默认绑定 <code>127.0.0.1</code>；绑定 <code>0.0.0.0</code> 且未配置 Token 时自动生成 admin Token</li>
+        <li>每个 Topic 独立令牌桶限流（默认 60 条/分钟），超限返回 HTTP 429</li>
+        <li>消息在内存按 Topic 缓存最近 64 条，订阅上线先补发历史</li>
+        <li>v1 不做账号系统、ACL、磁盘持久化、附件上传、内置 TLS（公网 TLS 由 Caddy/nginx 终止）</li>
+      </ul>
+
+    </div>
+  </div>
+
+  <footer>
+    ntfyd · 基于 libtools 构建 · 零第三方依赖 · C99<br>
+    <span style="opacity:0.6">参考 ntfy.sh 协议 · 适用于嵌入式 Linux / NAS / 路由器 / 工控现场</span>
+  </footer>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let ws = null;
+let msgCount = 0;
+
+function setStatus(text, cls) {
+  $('status-text').textContent = text;
+  $('status-text').className = cls || '';
+  const dot = $('status-dot');
+  dot.className = 'dot ' + (cls || '');
+}
+
+function addMessage(m) {
+  // 隐藏空状态
+  const empty = $('feed-empty');
+  if (empty) empty.remove();
+
+  const li = document.createElement('li');
+
+  // 处理 backlog 批量帧
+  if (m.event === 'backlog' && Array.isArray(m.messages)) {
+    m.messages.slice().reverse().forEach(addMessage);
+    return;
+  }
+
+  const div = document.createElement('div');
+  const prioClass = m.priority === 1 ? 'prio-high' : (m.priority === 2 ? 'prio-max' : '');
+  div.className = 'msg ' + prioClass;
+
+  let html = '';
+  if (m.title) html += `<div class="msg-title">${esc(m.title)}</div>`;
+  html += `<div class="msg-body">${esc(m.body || '')}</div>`;
+
+  const time = m.time ? new Date(m.time).toLocaleString('zh-CN', { hour12: false }) : new Date().toLocaleString('zh-CN', { hour12: false });
+  html += `<div class="msg-meta"><span>🕒 ${time}</span>`;
+  if (m.id) html += `<span class="badge">${esc(m.id)}</span>`;
+  if (m.priority === 1) html += `<span class="badge p-high">高优先级</span>`;
+  if (m.priority === 2) html += `<span class="badge p-max">紧急</span>`;
+  if (m.tags) html += `<span>🏷️ ${esc(m.tags)}</span>`;
+  html += ` <button class="copy-btn" onclick="copyMsg(this)" data-body="${escAttr(m.body || '')}">复制</button>`;
+  html += `</div>`;
+  div.innerHTML = html;
+
+  $('feed').prepend(div);
+  msgCount++;
+  $('msg-count').textContent = msgCount;
+
+  // 桌面通知
+  if (window.Notification && Notification.permission === 'granted' && m.body) {
+    try {
+      new Notification(m.title || 'ntfyd 通知', {
+        body: m.body,
+        silent: m.priority === 0
+      });
+    } catch (e) {}
+  }
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s == null ? '' : String(s);
+  return d.innerHTML;
+}
+function escAttr(s) {
+  return String(s == null ? '' : s).replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+function copyMsg(btn) {
+  const text = btn.dataset.body;
+  navigator.clipboard.writeText(text).then(() => {
+    const old = btn.textContent;
+    btn.textContent = '✓ 已复制';
+    setTimeout(() => btn.textContent = old, 1500);
+  });
+}
+
+$('connect').onclick = () => {
+  if (ws) { ws.close(); ws = null; }
+  const server = $('server').value.trim() || location.origin;
+  const topic = $('topic').value.trim();
+  const token = $('token').value.trim();
+  if (!topic) { setStatus('请填写 Topic 名称', 'error'); return; }
+  const base = server.replace(/\/+$/, '');
+  const url = base + '/ws/' + encodeURIComponent(topic) + '?token=' + encodeURIComponent(token);
+  setStatus('连接中...', 'connecting');
+  try {
+    ws = new WebSocket(url);
+  } catch (e) {
+    setStatus('连接失败：' + e.message, 'error');
+    return;
+  }
+  ws.onopen = () => setStatus('已订阅 Topic: ' + topic, 'live');
+  ws.onmessage = ev => {
+    try {
+      const m = JSON.parse(ev.data);
+      addMessage(m);
+    } catch (e) {
+      setStatus('收到异常帧: ' + ev.data.slice(0, 60), 'error');
+    }
+  };
+  ws.onclose = () => { setStatus('连接已断开', ''); ws = null; };
+  ws.onerror = () => setStatus('连接错误', 'error');
+};
+
+$('disconnect').onclick = () => {
+  if (ws) { ws.close(); ws = null; setStatus('已断开', ''); }
+};
+
+$('publish').onclick = () => {
+  const server = $('server').value.trim() || location.origin;
+  const topic = $('topic').value.trim();
+  const token = $('pubToken').value.trim();
+  const body = $('body').value;
+  const title = $('title').value.trim();
+  const priority = $('priority').value;
+  if (!topic) { setStatus('请填写 Topic 名称', 'error'); return; }
+  const headers = {};
+  if (token) headers['X-Ntfyd-Token'] = token;
+  if (title) headers['Title'] = title;
+  if (priority !== 'default') headers['Priority'] = priority;
+  fetch(server.replace(/\/+$/, '') + '/' + encodeURIComponent(topic), {
+    method: 'POST',
+    headers: headers,
+    body: body
+  }).then(r => {
+    setStatus('消息已发送 (HTTP ' + r.status + ')', r.ok ? 'live' : 'error');
+    return r.text();
+  }).then(t => {
+    if (t) console.log('publish response:', t);
+  }).catch(e => setStatus('发送失败: ' + e.message, 'error'));
+};
+
+// 桌面通知按钮
+if (window.Notification && Notification.permission === 'default') {
+  const btn = $('notify-btn');
+  btn.hidden = false;
+  btn.onclick = () => {
+    Notification.requestPermission().then(p => {
+      btn.hidden = (p === 'granted');
+      if (p === 'granted') setStatus('桌面通知已开启', 'live');
+    });
+  };
+}
+
+// 回车快捷发布
+$('body').addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') $('publish').click();
+});
+</script>
+</body>
+</html>
