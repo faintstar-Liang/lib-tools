@@ -131,7 +131,7 @@ static int af_udp_bind(const char *host, uint16_t port, int *out_fd)
         return -EADDRNOTAVAIL;
     }
     for (it = res; it != NULL; it = it->ai_next) {
-        int fd = socket(it->ai_family, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, it->ai_protocol);
+        int fd = lt_socket_nonblock(it->ai_family, SOCK_DGRAM, it->ai_protocol);
         int yes = 1;
         if (fd < 0) {
             continue;

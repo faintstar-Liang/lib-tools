@@ -1,5 +1,6 @@
 #include "np_core.h"
 
+#include <tools/compat.h>
 #include <tools/addr.h>
 #include <tools/base64.h>
 #include <tools/connect.h>
@@ -669,7 +670,7 @@ static int np_run_whois(np_core_t *core, const char *target, const char *options
         int err = 0;
         socklen_t err_len = sizeof(err);
 
-        fd = socket(it->ai_family, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, it->ai_protocol);
+        fd = lt_socket_nonblock(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (fd < 0) {
             continue;
         }
@@ -824,7 +825,7 @@ static int np_run_udp(np_core_t *core, const char *target, const char *options_j
     if (getaddrinfo(hp.host, service, &hints, &res) != 0 || res == NULL) {
         return -EADDRNOTAVAIL;
     }
-    fd = socket(res->ai_family, SOCK_DGRAM | SOCK_CLOEXEC, res->ai_protocol);
+    fd = lt_socket_cloexec(res->ai_family, SOCK_DGRAM, res->ai_protocol);
     if (fd < 0) {
         freeaddrinfo(res);
         return -errno;

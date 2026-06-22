@@ -1,5 +1,6 @@
 #include <tools/connect.h>
 
+#include <tools/compat.h>
 #include <tools/time.h>
 
 #include <errno.h>
@@ -66,7 +67,7 @@ int lt_connect_timed(const char *host, uint16_t port, uint32_t timeout_ms,
         int64_t conn_start;
         int wait_ms;
 
-        fd = socket(it->ai_family, it->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, it->ai_protocol);
+        fd = lt_socket_nonblock(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (fd < 0) {
             continue;
         }

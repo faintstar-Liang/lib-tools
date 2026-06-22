@@ -7,6 +7,7 @@
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "check failed line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
+#ifdef __linux__
 static void fill_iface(lt_net_iface_t *iface, const char *name, uint64_t rx, uint64_t tx)
 {
     memset(iface, 0, sizeof(*iface));
@@ -103,3 +104,12 @@ int main(void)
     nd_core_free(&core);
     return 0;
 }
+#else
+/* sysdashd/netdashd sample() drives Linux /proc collectors that
+ * return -ENOTSUP off Linux; skip the fixture-driven sample tests.
+ * The JSON serializers and config defaults remain unit-tested on Linux. */
+int main(void)
+{
+    return 77;
+}
+#endif

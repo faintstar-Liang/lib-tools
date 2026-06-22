@@ -26,6 +26,16 @@ cmake --build build-asan
 ctest --test-dir build-asan
 ```
 
+### 平台支持
+
+`libtools` 面向嵌入式 Linux，同时在 macOS / BSD 上可编译运行，便于在工作站上开发与测试 daemon 类应用。
+
+- **事件循环** `lt_loop` 在 Linux 使用 `epoll + timerfd + signalfd`，在 macOS / BSD 自动切换到 `kqueue` 后端，`lt_loop_t` / `lt_fd_t` / `lt_timer_t` / `lt_signal_t` 的公共 ABI 两个平台一致。
+- **socket 辅助** `lt_tcp` / `lt_connect` / `lt_dns` / `lt_http_client` 通过内部兼容层封装 `SOCK_CLOEXEC` / `SOCK_NONBLOCK` / `accept4`：Linux 走原子 flag，其它平台回退到 `socket() + fcntl()`。
+- **Linux 内核观测模块**（`lt_host` / `lt_net` / `lt_proc` / `lt_packet` 采样器 / `lt_nflog` / `lt_nft`）在非 Linux 平台编译为返回 `-ENOTSUP` 的桩实现，`netdashd` / `sysdashd` / `netaudit` / `adfilterd` / `netprobe` 仍可启动，对应视图标记 `unavailable`，与权限不足时的降级行为一致。
+- `lt_icmp_echo_once` 依赖 Linux RAW socket 头布局，非 Linux 返回 `-ENOTSUP`；`netprobe` 可改用 `--method tcp` 探测。
+- 串口 `lt_serial` / `lt_tty` 基于 POSIX `termios`，已用 `#ifdef` 处理 `CMSPAR` / `TIOCM_*` / RS485 等 Linux 专属字段。
+
 ## 使用
 
 ```c
@@ -238,3 +248,35 @@ cmake --build build-tls
 ```
 
 浏览器访问 `http://127.0.0.1:8095/`。`/metrics` 输出 Prometheus text exposition；启用 token 后 REST、WebSocket 和 `/metrics` 可使用 `X-Sysdashd-Token` 头或 `?token=` 查询参数。绑定非 loopback 且未显式设置 token 时会自动生成 admin token。v1 只读采集，不修改 sysctl、不 kill 进程、不清理磁盘，也不做远程多节点 agent、长期数据库、eBPF/perf、SMART 或 GPU 厂商私有指标。
+
+## ntfyd
+
+`ntfyd` 是基于 `libtools` 的 HTTP pub/sub 通知中继，参考 [ntfy.sh](https://ntfy.sh) 的核心语义用 C 极简重写。脚本用一行 `curl` 发布消息到 topic，手机 App 或浏览器通过 WebSocket 长连接订阅即可实时收到推送；本地设备无需推送证书或联网，手机只要能访问设备端口即可。它面向嵌入式 Linux / NAS / 路由器 / 工控现场的告警与事件分发。
+
+```sh
+./build/ntfyd serve --bind 127.0.0.1 --port 8096 --auth off
+./build/ntfyd serve --bind 0.0.0.0 --port 8096 --auth token
+./build/ntfyd serve --bind 127.0.0.1 --port 8096 --upstream https://ntfy.sh/my-prefix
+```
+
+发布与订阅：
+
+```sh
+# 脚本发布（任意 HTTP 客户端）
+curl -d "磁盘使用率 95%" -H "Title: DiskAlert" -H "Priority: high" \
+  http://127.0.0.1:8096/alerts?token=$PUB_TOKEN
+
+# CLI 发布（stdin 或位置参数）
+echo "backup done" | ./build/ntfyd publish alerts --server http://host:8096 --token $PUB_TOKEN
+./build/ntfyd publish alerts --server http://host:8096 --title "Boot" "system started"
+
+# 浏览器或手机 ntfy App 订阅 ws://host:8096/ws/alerts?token=$SUB_TOKEN
+# 一次性拉取历史
+curl http://127.0.0.1:8096/alerts.json?token=$SUB_TOKEN
+```
+
+鉴权使用发布 / 订阅双 token：每个 topic 拥有独立的 `publish_token`（脚本持有）和 `subscribe_token`（手机 App / 浏览器持有），两者互不通用，泄露订阅 token 不能注入消息。`--auth off` 用于纯内网测试；`--auth token` 强制双向校验；绑定非 loopback 且未显式配置 token 时会自动生成 admin token 管理 `/api/*`。
+
+上游转发 `--upstream URL` 把本地 topic 的消息异步 POST 一份到公共 ntfy.sh 或另一台 ntfyd，便于设备在内网、手机订阅公共服务器的场景；转发在 fork 子进程里执行，不阻塞发布主路径。消息在内存按 topic 缓存最近 N 条（默认 64），订阅上线先补发 backlog 再续传实时帧。
+
+浏览器访问 `http://127.0.0.1:8096/` 打开 Web 订阅页（原生 JS，可选调用浏览器 Notification API 弹桌面通知）。`ntfyd publish/subscribe/topic` 是配套 CLI 子命令。v1 不做账号系统、ACL、消息持久化到磁盘、Email/短信/Webhook 转发、附件上传或内置 TLS（公网 TLS 由 Caddy/nginx 反向代理终止）。

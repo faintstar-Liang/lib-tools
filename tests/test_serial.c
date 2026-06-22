@@ -2,12 +2,16 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <pty.h>
 #include <string.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <pty.h>
+#endif
+
 #define CHECK(expr) do { if (!(expr)) return 1; } while (0)
 
+#ifdef __linux__
 int main(void)
 {
     int master = -1;
@@ -49,3 +53,12 @@ int main(void)
     close(master);
     return 0;
 }
+#else
+/* openpty() and the Linux PTY pair layout differ on BSD/macOS; skip the live
+ * serial loopback test off Linux (the serial API itself compiles everywhere
+ * via POSIX termios). 77 is CTest's SKIP return code. */
+int main(void)
+{
+    return 77;
+}
+#endif

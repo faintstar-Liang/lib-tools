@@ -20,6 +20,7 @@ set(LT_PUBLIC_HEADERS
     include/tools/buf.h
     include/tools/cache.h
     include/tools/config.h
+    include/tools/compat.h
     include/tools/connect.h
     include/tools/crc.h
     include/tools/daemon.h
@@ -50,6 +51,7 @@ set(LT_PUBLIC_HEADERS
     include/tools/prng.h
     include/tools/probe.h
     include/tools/proto.h
+    include/tools/pubsub.h
     include/tools/random.h
     include/tools/rate.h
     include/tools/ring.h
@@ -57,6 +59,7 @@ set(LT_PUBLIC_HEADERS
     include/tools/metrics.h
     include/tools/serial.h
     include/tools/sms.h
+    include/tools/sse.h
     include/tools/tcp.h
     include/tools/telnet.h
     include/tools/tick.h
@@ -103,6 +106,7 @@ set(LT_SOURCES
     src/prng.c
     src/probe.c
     src/proto.c
+    src/pubsub.c
     src/random.c
     src/rate.c
     src/ring.c
@@ -110,6 +114,7 @@ set(LT_SOURCES
     src/metrics.c
     src/serial.c
     src/sms.c
+    src/sse.c
     src/tcp.c
     src/telnet.c
     src/tick.c
@@ -119,6 +124,21 @@ set(LT_SOURCES
     src/tty.c
     src/utf.c
     src/ws.c)
+
+# Platform note: host/net/proc/nflog/nft read Linux /proc, /sys, netlink and
+# spawn the `nft` binary. Off Linux they are replaced by a stubs translation
+# unit that returns -ENOTSUP so daemon apps still build and run with their
+# kernel-collector views reporting "unavailable". packet.c keeps its pure
+# protocol classifiers cross-platform and only stubs the AF_PACKET sampler.
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(REMOVE_ITEM LT_SOURCES
+        src/host.c
+        src/net.c
+        src/proc.c
+        src/nflog.c
+        src/nft.c)
+    list(APPEND LT_SOURCES src/lt_linux_only_stubs.c)
+endif()
 
 add_library(tools_objects OBJECT ${LT_SOURCES} ${LT_PUBLIC_HEADERS})
 target_compile_features(tools_objects PRIVATE c_std_99)
@@ -643,6 +663,40 @@ if(LT_ENABLE_ASAN)
     target_link_options(sysdashd PRIVATE -fsanitize=address,undefined)
 endif()
 
+add_library(ntfyd_core STATIC
+    apps/ntfyd/src/nf_core.c
+    apps/ntfyd/src/nf_core.h)
+target_include_directories(ntfyd_core
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/apps/ntfyd/src
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(ntfyd_core PUBLIC tools_static)
+target_compile_features(ntfyd_core PUBLIC c_std_99)
+target_compile_definitions(ntfyd_core PRIVATE _GNU_SOURCE)
+target_compile_options(ntfyd_core PRIVATE -Wall -Wextra -Werror)
+set_target_properties(ntfyd_core PROPERTIES
+    C_STANDARD 99
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF)
+
+add_executable(ntfyd apps/ntfyd/src/ntfyd.c)
+target_link_libraries(ntfyd PRIVATE ntfyd_core tools_static)
+target_compile_definitions(ntfyd
+    PRIVATE
+        _GNU_SOURCE
+        NF_WEB_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/apps/ntfyd/web")
+target_compile_options(ntfyd PRIVATE -Wall -Wextra -Werror)
+set_target_properties(ntfyd PROPERTIES
+    C_STANDARD 99
+    C_STANDARD_REQUIRED ON
+    C_EXTENSIONS OFF)
+
+if(LT_ENABLE_ASAN)
+    target_compile_options(ntfyd_core PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(ntfyd PRIVATE -fsanitize=address,undefined)
+endif()
+
 if(BUILD_TESTING)
     function(lt_add_test name source)
         add_executable(${name} ${source})
@@ -653,9 +707,11 @@ if(BUILD_TESTING)
         endif()
         target_compile_options(${name} PRIVATE -Wall -Wextra -Werror)
         add_test(NAME ${name} COMMAND ${name})
+        set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE "77")
         if(LT_ENABLE_ASAN)
             set_tests_properties(${name} PROPERTIES
-                ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1;UBSAN_OPTIONS=halt_on_error=1")
+                ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1;UBSAN_OPTIONS=halt_on_error=1"
+                SKIP_RETURN_CODE "77")
         endif()
     endfunction()
 
@@ -698,6 +754,7 @@ if(BUILD_TESTING)
     lt_add_test(test_gsm7 tests/test_gsm7.c)
     lt_add_test(test_utf tests/test_utf.c)
     lt_add_test(test_sms tests/test_sms.c)
+    lt_add_test(test_sse tests/test_sse.c)
     lt_add_test(test_dns tests/test_dns.c)
     lt_add_test(test_icmp tests/test_icmp.c)
     lt_add_test(test_connect tests/test_connect.c)
@@ -706,6 +763,7 @@ if(BUILD_TESTING)
     lt_add_test(test_probe tests/test_probe.c)
     lt_add_test(test_flow tests/test_flow.c)
     lt_add_test(test_proto tests/test_proto.c)
+    lt_add_test(test_pubsub tests/test_pubsub.c)
     lt_add_test(test_nflog tests/test_nflog.c)
     lt_add_test(test_nft tests/test_nft.c)
 
@@ -714,6 +772,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_musicroomd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_musicroomd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_musicroomd_core COMMAND test_musicroomd_core)
+    set_tests_properties(test_musicroomd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_musicroomd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_musicroomd_core PROPERTIES
@@ -725,6 +784,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_serialtool_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_serialtool_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_serialtool_core COMMAND test_serialtool_core)
+    set_tests_properties(test_serialtool_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_serialtool_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_serialtool_core PROPERTIES
@@ -736,6 +796,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_filexfer_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_filexfer_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_filexfer_core COMMAND test_filexfer_core)
+    set_tests_properties(test_filexfer_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_filexfer_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_filexfer_core PROPERTIES
@@ -747,6 +808,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_cligw_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_cligw_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_cligw_core COMMAND test_cligw_core)
+    set_tests_properties(test_cligw_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_cligw_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_cligw_core PROPERTIES
@@ -758,6 +820,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_dotsroomd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_dotsroomd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_dotsroomd_core COMMAND test_dotsroomd_core)
+    set_tests_properties(test_dotsroomd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_dotsroomd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_dotsroomd_core PROPERTIES
@@ -769,6 +832,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_trailroomd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_trailroomd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_trailroomd_core COMMAND test_trailroomd_core)
+    set_tests_properties(test_trailroomd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_trailroomd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_trailroomd_core PROPERTIES
@@ -780,6 +844,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_dashroomd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_dashroomd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_dashroomd_core COMMAND test_dashroomd_core)
+    set_tests_properties(test_dashroomd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_dashroomd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_dashroomd_core PROPERTIES
@@ -791,6 +856,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_netdashd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_netdashd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_netdashd_core COMMAND test_netdashd_core)
+    set_tests_properties(test_netdashd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_netdashd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_netdashd_core PROPERTIES
@@ -802,6 +868,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_netprobe_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_netprobe_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_netprobe_core COMMAND test_netprobe_core)
+    set_tests_properties(test_netprobe_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_netprobe_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_netprobe_core PROPERTIES
@@ -813,6 +880,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_netaudit_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_netaudit_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_netaudit_core COMMAND test_netaudit_core)
+    set_tests_properties(test_netaudit_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_netaudit_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_netaudit_core PROPERTIES
@@ -824,6 +892,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_adfilterd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_adfilterd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_adfilterd_core COMMAND test_adfilterd_core)
+    set_tests_properties(test_adfilterd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_adfilterd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_adfilterd_core PROPERTIES
@@ -835,6 +904,7 @@ if(BUILD_TESTING)
     target_compile_definitions(test_smscodec_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_smscodec_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_smscodec_core COMMAND test_smscodec_core)
+    set_tests_properties(test_smscodec_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_smscodec_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_smscodec_core PROPERTIES
@@ -846,9 +916,22 @@ if(BUILD_TESTING)
     target_compile_definitions(test_sysdashd_core PRIVATE _GNU_SOURCE)
     target_compile_options(test_sysdashd_core PRIVATE -Wall -Wextra -Werror)
     add_test(NAME test_sysdashd_core COMMAND test_sysdashd_core)
+    set_tests_properties(test_sysdashd_core PROPERTIES SKIP_RETURN_CODE "77")
     if(LT_ENABLE_ASAN)
         target_link_options(test_sysdashd_core PRIVATE -fsanitize=address,undefined)
         set_tests_properties(test_sysdashd_core PROPERTIES
+            ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1;UBSAN_OPTIONS=halt_on_error=1")
+    endif()
+
+    add_executable(test_ntfyd_core tests/test_ntfyd_core.c)
+    target_link_libraries(test_ntfyd_core PRIVATE ntfyd_core tools_static)
+    target_compile_definitions(test_ntfyd_core PRIVATE _GNU_SOURCE)
+    target_compile_options(test_ntfyd_core PRIVATE -Wall -Wextra -Werror)
+    add_test(NAME test_ntfyd_core COMMAND test_ntfyd_core)
+    set_tests_properties(test_ntfyd_core PROPERTIES SKIP_RETURN_CODE "77")
+    if(LT_ENABLE_ASAN)
+        target_link_options(test_ntfyd_core PRIVATE -fsanitize=address,undefined)
+        set_tests_properties(test_ntfyd_core PROPERTIES
             ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1;UBSAN_OPTIONS=halt_on_error=1")
     endif()
 endif()
@@ -912,6 +995,8 @@ install(TARGETS smscodec RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY apps/smscodec/web/ DESTINATION ${CMAKE_INSTALL_DATADIR}/smscodec/web)
 install(TARGETS sysdashd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY apps/sysdashd/web/ DESTINATION ${CMAKE_INSTALL_DATADIR}/sysdashd/web)
+install(TARGETS ntfyd RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY apps/ntfyd/web/ DESTINATION ${CMAKE_INSTALL_DATADIR}/ntfyd/web)
 
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 

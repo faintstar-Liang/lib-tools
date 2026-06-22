@@ -5,3 +5,4 @@ build*/
 *.so.*
 CTestTestfile.cmake
 Testing/
+.DS_Store

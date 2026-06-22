@@ -1,12 +1,16 @@
 #include <tools/tty.h>
 
-#include <pty.h>
 #include <string.h>
 #include <termios.h>
 #include <unistd.h>
 
+#ifdef __linux__
+#include <pty.h>
+#endif
+
 #define CHECK(expr) do { if (!(expr)) return 1; } while (0)
 
+#ifdef __linux__
 int main(void)
 {
     int master = -1;
@@ -25,3 +29,10 @@ int main(void)
     close(master);
     return 0;
 }
+#else
+/* openpty() live PTY test is Linux-only; off Linux skip (77 = CTest SKIP). */
+int main(void)
+{
+    return 77;
+}
+#endif

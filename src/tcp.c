@@ -1,5 +1,6 @@
 #include <tools/tcp.h>
 
+#include <tools/compat.h>
 #include "util.h"
 
 #include <errno.h>
@@ -77,7 +78,7 @@ int lt_tcp_listen(const char *host, uint16_t port, int backlog, int *out_fd)
     for (it = results; it != NULL; it = it->ai_next) {
         int yes = 1;
 
-        listen_fd = socket(it->ai_family, it->ai_socktype | SOCK_CLOEXEC | SOCK_NONBLOCK, it->ai_protocol);
+        listen_fd = lt_socket_nonblock(it->ai_family, it->ai_socktype, it->ai_protocol);
         if (listen_fd < 0) {
             continue;
         }
@@ -109,7 +110,7 @@ int lt_tcp_accept(int listen_fd, char *addr, size_t addr_size, uint16_t *port, i
     }
     *out_fd = -1;
 
-    fd = accept4(listen_fd, (struct sockaddr *)&storage, &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
+    fd = lt_accept_nonblock(listen_fd, (struct sockaddr *)&storage, &len);
     if (fd < 0) {
         return lt_errno_result();
     }
@@ -154,9 +155,11 @@ int lt_tcp_connect(const char *host, uint16_t port, bool nonblock, int *out_fd)
         return -EADDRNOTAVAIL;
     }
     for (it = results; it != NULL; it = it->ai_next) {
-        int flags = SOCK_CLOEXEC | (nonblock ? SOCK_NONBLOCK : 0);
-
-        fd = socket(it->ai_family, it->ai_socktype | flags, it->ai_protocol);
+        if (nonblock) {
+            fd = lt_socket_nonblock(it->ai_family, it->ai_socktype, it->ai_protocol);
+        } else {
+            fd = lt_socket_cloexec(it->ai_family, it->ai_socktype, it->ai_protocol);
+        }
         if (fd < 0) {
             continue;
         }

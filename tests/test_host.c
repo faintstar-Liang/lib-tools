@@ -6,6 +6,7 @@
 
 #define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "check failed line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
 
+#ifdef __linux__
 int main(void)
 {
     static const char proc_stat[] =
@@ -102,3 +103,11 @@ int main(void)
     CHECK(live.time_ms > 0);
     return 0;
 }
+#else
+/* Linux /proc, netlink, and nft ABIs are unavailable off Linux; the
+ * collector APIs return -ENOTSUP. Skip the fixture tests (77 = CTest SKIP). */
+int main(void)
+{
+    return 77;
+}
+#endif

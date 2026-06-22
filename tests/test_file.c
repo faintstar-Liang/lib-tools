@@ -12,7 +12,7 @@
 
 int main(void)
 {
-    char root[] = "/tmp/libtools-file-XXXXXX";
+    char root[LT_FILE_PATH_MAX] = "/tmp/libtools-file-XXXXXX";
     char joined[LT_FILE_PATH_MAX];
     lt_file_info_t info;
     lt_file_info_t entries[8];
@@ -20,11 +20,22 @@ int main(void)
     int fd;
     char buf[8] = "";
     char link_path[LT_FILE_PATH_MAX];
-    char outside[] = "/tmp/libtools-file-outside-XXXXXX";
+    char outside[LT_FILE_PATH_MAX] = "/tmp/libtools-file-outside-XXXXXX";
     char outside_file[LT_FILE_PATH_MAX];
 
     CHECK(mkdtemp(root) != NULL);
     CHECK(mkdtemp(outside) != NULL);
+    /* On macOS /tmp is a symlink to /private/tmp, so canonicalize the temp
+     * directory paths before comparing them against join_root output. */
+    {
+        char *real_root = realpath(root, NULL);
+        char *real_outside = realpath(outside, NULL);
+        CHECK(real_root != NULL && real_outside != NULL);
+        snprintf(root, sizeof(root), "%s", real_root);
+        snprintf(outside, sizeof(outside), "%s", real_outside);
+        free(real_root);
+        free(real_outside);
+    }
     CHECK(lt_file_join_root(root, "dir/file.txt", joined, sizeof(joined)) == 0);
     CHECK(strstr(joined, root) == joined);
     CHECK(lt_file_join_root(root, "../bad", joined, sizeof(joined)) != 0);

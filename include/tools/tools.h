@@ -5,6 +5,7 @@
 #include <tools/buf.h>
 #include <tools/cache.h>
 #include <tools/config.h>
+#include <tools/compat.h>
 #include <tools/connect.h>
 #include <tools/crc.h>
 #include <tools/daemon.h>
@@ -36,12 +37,14 @@
 #include <tools/prng.h>
 #include <tools/probe.h>
 #include <tools/proto.h>
+#include <tools/pubsub.h>
 #include <tools/random.h>
 #include <tools/rate.h>
 #include <tools/ring.h>
 #include <tools/sample.h>
 #include <tools/serial.h>
 #include <tools/sms.h>
+#include <tools/sse.h>
 #include <tools/tcp.h>
 #include <tools/telnet.h>
 #include <tools/tick.h>
